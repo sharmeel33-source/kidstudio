@@ -1,0 +1,108 @@
+import { Layers, Image, Shirt, ArrowRight, Palette } from 'lucide-react'
+import { motion } from 'framer-motion'
+import PageHeader from '@/components/PageHeader'
+import EmptyState from '@/components/EmptyState'
+import { Card, CardContent, CardDescription, CardTitle } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+
+const quickActions = [
+  {
+    icon: Layers,
+    title: 'Upload a fabric',
+    description: 'Photograph your new fabric and add it to your library.',
+    cta: 'Go to Fabrics',
+  },
+  {
+    icon: Image,
+    title: 'Add your logo',
+    description: 'Upload your brand logo and remove the background automatically.',
+    cta: 'Go to Logos',
+  },
+  {
+    icon: Shirt,
+    title: 'Start a design',
+    description: 'Combine a fabric and logo, see the shirt in 3D.',
+    cta: 'Go to Designs',
+  },
+]
+
+const container = {
+  hidden: {},
+  show: { transition: { staggerChildren: 0.07 } },
+}
+const item = {
+  hidden: { opacity: 0, y: 14 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.3, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] } },
+}
+
+export default function DashboardPage() {
+  return (
+    <>
+      <PageHeader
+        title="Welcome to KIDSTUDIO AI"
+        subtitle="Build your boys' shirt designs — from fabric to finished fashion."
+      />
+
+      {/* Quick-action cards */}
+      <section className="mb-10">
+        <p
+          style={{ fontFamily: 'var(--font-sans)', color: 'var(--color-text-muted)' }}
+          className="text-xs font-semibold uppercase tracking-widest mb-4"
+        >
+          Quick start
+        </p>
+        <motion.div
+          variants={container}
+          initial="hidden"
+          animate="show"
+          className="grid grid-cols-1 sm:grid-cols-3 gap-4"
+        >
+          {quickActions.map(({ icon: Icon, title, description, cta }) => (
+            <motion.div key={title} variants={item}>
+              <Card className="flex flex-col gap-4 h-full">
+                <div
+                  className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+                  style={{ backgroundColor: 'var(--color-accent-soft)' }}
+                >
+                  <Icon size={20} style={{ color: 'var(--color-accent)' }} strokeWidth={1.75} />
+                </div>
+                <CardContent className="flex flex-col gap-3 flex-1">
+                  <div className="flex flex-col gap-1">
+                    <CardTitle>{title}</CardTitle>
+                    <CardDescription>{description}</CardDescription>
+                  </div>
+                  <div className="mt-auto">
+                    <Button variant="outline" size="sm" className="gap-1.5" type="button">
+                      {cta}
+                      <ArrowRight size={14} />
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            </motion.div>
+          ))}
+        </motion.div>
+      </section>
+
+      {/* Recent designs */}
+      <section>
+        <p
+          style={{ fontFamily: 'var(--font-sans)', color: 'var(--color-text-muted)' }}
+          className="text-xs font-semibold uppercase tracking-widest mb-4"
+        >
+          Recent designs
+        </p>
+        <EmptyState
+          icon={Palette}
+          title="No designs yet"
+          description="Once you create your first design it will appear here."
+          action={
+            <Button size="sm" type="button">
+              Start your first design
+            </Button>
+          }
+        />
+      </section>
+    </>
+  )
+}
