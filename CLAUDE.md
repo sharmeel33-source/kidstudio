@@ -127,7 +127,7 @@ so new garments can be added without touching existing ones.
 
 ## 7. Build phases (I may also call these "segments" — Segment 0 = Phase 0, etc.)
 
-- [ ] Phase 0 — Project setup, PWA, routing, deploy to Cloudflare Pages
+- [x] Phase 0 — Project setup, PWA, routing, deploy to Cloudflare Pages
 - [ ] Phase 1 — Design system, app shell (sidebar + mobile bottom nav), dashboard
 - [ ] Phase 2 — Supabase, login, fabric upload (camera, crop, compress, scale), logo upload (background removal), libraries
 - [ ] Phase 3 — 3D shirt viewer with real fabric texture at correct scale
