@@ -1,0 +1,149 @@
+# KIDSTUDIO AI — Project Rules for Claude Code
+
+> Read this file fully at the start of every session. Follow it strictly.
+
+## 1. What we are building
+
+KIDSTUDIO AI ("From fabric to finished fashion") is a premium web app for a kidswear
+business owner. He photographs a new fabric in his shop, uploads his brand logo, builds a
+boys' shirt, sees it as a rotatable 3D shirt made from his real fabric, gets smart advice on
+where and how to print the logo, reviews a 9-size measurement chart, and downloads a
+factory-ready tech pack PDF.
+
+The primary user is a non-technical shop owner using a PHONE. Desktop is used for
+detailed work. Everything must be simple, fast and feel premium.
+
+Version 1 = boys' shirts only. The architecture must allow more garments later
+(dresses, T-shirts, polos, shorts, trousers, jackets, baby wear, co-ord sets).
+
+## 2. Tech stack (do not change without asking me)
+
+- React + Vite + TypeScript (single-page app, no server rendering)
+- Tailwind CSS + shadcn/ui + lucide-react icons
+- Framer Motion for animations and page transitions
+- React Router for navigation
+- React Hook Form + Zod for forms and validation
+- Three.js via @react-three/fiber + @react-three/drei for the 3D shirt
+- Supabase (free tier): Postgres database, Auth, Storage
+- @react-pdf/renderer for the tech pack PDF
+- browser-image-compression for shrinking photos before upload
+- vite-plugin-pwa so the app installs on a phone home screen
+- Hosting: Cloudflare Pages (free). Build command `npm run build`, output folder `dist`
+- AI advisor: rules engine in our own code + Google Gemini API (free tier), called only
+  from a Supabase Edge Function so the API key is never in frontend code
+
+Everything must stay on FREE tiers. Before adding any new package or service, tell me what
+it is, why it is needed, its licence, and confirm it is free for commercial use.
+Avoid AGPL/GPL-licensed libraries.
+
+## 3. Design system — premium fashion studio
+
+Feel: minimal, calm, expensive, like a high-end fashion studio. NOT a generic admin dashboard.
+
+Colours (define as CSS variables / Tailwind theme tokens, never hardcode hex in components):
+- background: #FAF7F2 (warm white)
+- surface: #FFFFFF
+- surface-muted: #F4EEE5
+- beige: #E9DFD0
+- border: #ECE4D8
+- text: #2B2A28 (charcoal)
+- text-muted: #7A746B
+- accent: #C8743C (muted orange)
+- accent-soft: #F3E7D9
+- success: #5E8C61, warning: #D9A441, danger: #B4533C
+
+Typography:
+- Headings: "Lora" (serif), weight 600
+- Body and UI: "DM Sans"
+- Generous line height, clear hierarchy, never cramped
+
+Style rules:
+- Rounded corners (12–16px cards, full-round pills for tags)
+- Soft shadows only, thin warm borders
+- Lots of whitespace; large garment visuals are the hero of every screen
+- Smooth, subtle Framer Motion transitions (fade/slide, 150–300ms); nothing flashy
+- Skeleton loaders instead of spinners where possible
+- Every action gives clear feedback (toast for success/error)
+- Mobile-first: big tap targets (min 44px), bottom navigation on phones, sidebar on desktop
+- Support light mode first; keep tokens ready for dark mode later
+
+## 4. Golden rules (never break these)
+
+1. AI NEVER invents garment measurements. All measurements come from the business's
+   approved size chart and grading rules. Calculated values must be traceable to a base
+   size + grading increment.
+2. Every measurement has a status: draft, proposed or approved. Only approved values
+   appear as final in the tech pack.
+3. Missing or inconsistent measurements show a clear warning. Never fill them silently.
+4. AI suggestions are only suggestions. Nothing changes until the user taps approve.
+5. Logo sizes per garment size come from the business's placement standards table,
+   not from AI guesses.
+6. Never treat screen pixels as centimetres. Use a calibration system based on the
+   garment template's real reference dimensions.
+7. Fabric must be shown at real-world scale using the pattern repeat size (cm).
+8. No secrets or API keys in frontend code. Use environment variables and Edge Functions.
+9. Any example or placeholder data must be clearly labelled as example.
+10. Build step by step. Never generate the whole app in one go.
+
+## 5. Folder structure
+
+```
+src/
+  app/            routes, layout, providers
+  components/ui/  shadcn components
+  components/     shared premium components (cards, headers, empty states)
+  features/
+    dashboard/
+    fabrics/      upload, library, fabric scale
+    logos/        upload, background removal, library
+    garments/     garment templates + configuration (boys-shirt first)
+    viewer3d/     3D scene, materials, logo decals
+    advisor/      rules engine + AI suggestions
+    sizing/       size charts, grading, validation, versions
+    techpack/     technical drawings, BOM, PDF
+    designs/      saved designs, statuses
+  lib/            supabase client, utils, units (cm/inch), image helpers
+  types/          shared TypeScript types
+  styles/         global css, design tokens
+public/
+  models/         3D garment models (.glb)
+  templates/      2D SVG garment flats
+```
+
+Each garment type is a self-contained module (template + options + measurement points),
+so new garments can be added without touching existing ones.
+
+## 6. Coding standards
+
+- TypeScript strict mode, no `any` unless justified
+- Small reusable components; business logic lives outside UI components
+- Measurement and grading logic in pure functions with unit tests (Vitest)
+- Zod schemas for every form and every database record
+- Handle loading, empty and error states on every screen
+- Compress images on the device before upload (target under ~300 KB)
+- Keep the 3D viewer fast on mid-range phones
+- After finishing each task: run `npm run build`, fix all errors, then summarise what
+  changed and what I should test
+
+## 7. Build phases (I may also call these "segments" — Segment 0 = Phase 0, etc.)
+
+- [ ] Phase 0 — Project setup, PWA, routing, deploy to Cloudflare Pages
+- [ ] Phase 1 — Design system, app shell (sidebar + mobile bottom nav), dashboard
+- [ ] Phase 2 — Supabase, login, fabric upload (camera, crop, compress, scale), logo upload (background removal), libraries
+- [ ] Phase 3 — 3D shirt viewer with real fabric texture at correct scale
+- [ ] Phase 4 — Shirt configuration + logo placement on 3D (drag, resize, cm readout, placement standards)
+- [ ] Phase 5 — AI logo advisor (rules engine + Gemini via Edge Function, approve flow)
+- [ ] Phase 6 — Size chart engine (9 sizes, grading, validation, versions, cm/inch, compare)
+- [ ] Phase 7 — Technical drawings, BOM, colorways, tech pack PDF, sharing
+- [ ] Phase 8 — Design library + statuses, polish, testing with the real user
+
+Update the checkboxes in this file when a phase is complete.
+
+## 8. How to work with me
+
+- I am not a professional developer. Explain steps simply when I need to do something
+  outside the code (accounts, settings, deploying).
+- Before big changes, show me a short plan and wait for my OK.
+- Ask me for real business data (size chart, placement standards, fabric photos) when
+  a phase needs it. Never invent it.
+- Work only on the current phase unless I say otherwise.
