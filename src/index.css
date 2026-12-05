@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+/* ── Google Fonts ───────────────────────────────────────────────────────── */
+/* Loaded via <link> in index.html */
+
+/* ── KIDSTUDIO design tokens ───────────────────────────────────────────── */
+@theme {
+  /* Colours */
+  --color-background: #FAF7F2;
+  --color-surface: #FFFFFF;
+  --color-surface-muted: #F4EEE5;
+  --color-beige: #E9DFD0;
+  --color-border: #ECE4D8;
+  --color-text: #2B2A28;
+  --color-text-muted: #7A746B;
+  --color-accent: #C8743C;
+  --color-accent-soft: #F3E7D9;
+  --color-success: #5E8C61;
+  --color-warning: #D9A441;
+  --color-danger: #B4533C;
+
+  /* Typography */
+  --font-heading: "Lora", Georgia, serif;
+  --font-sans: "DM Sans", system-ui, sans-serif;
+
+  /* Radius */
+  --radius-card: 14px;
+  --radius-pill: 9999px;
+}
+
+/* ── Base styles ────────────────────────────────────────────────────────── */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-family: var(--font-sans);
+  background-color: var(--color-background);
+  color: var(--color-text);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+}
+
+#root {
+  min-height: 100dvh;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-heading);
+}
