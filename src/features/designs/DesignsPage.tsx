@@ -3,10 +3,15 @@ import { CheckCircle2 } from 'lucide-react'
 import ShirtViewer from '@/features/viewer3d/ShirtViewer'
 import { useFabrics } from '@/features/fabrics/useFabrics'
 import type { FabricWithUrl } from '@/types/database'
+import {
+  COLLAR_OPTIONS, DEFAULT_SELECTION, SLEEVE_OPTIONS, type ShirtSelection,
+} from '@/features/garments/boys-shirt/config'
 
 export default function DesignsPage() {
   const { fabrics, loading } = useFabrics()
   const [selected, setSelected] = useState<FabricWithUrl | null>(null)
+
+  const [shirt, setShirt] = useState<ShirtSelection>(DEFAULT_SELECTION)
 
   const activeFabric = selected ?? (fabrics.length > 0 ? fabrics[0] : null)
 
@@ -18,6 +23,7 @@ export default function DesignsPage() {
       {/* ── 3D Viewer — hero element ─────────────────────────────────── */}
       <ShirtViewer
         fabric={activeFabric}
+        selection={shirt}
         className="
           w-full h-[58vh]
           md:flex-1 md:h-[calc(100vh-7rem)]
@@ -30,6 +36,19 @@ export default function DesignsPage() {
       <div
         className="px-4 sm:px-8 md:px-4 pb-6 md:pb-0 md:pt-6 md:w-56 md:min-w-[13rem] flex flex-col gap-3"
       >
+        <OptionRow
+          title="Sleeves"
+          options={SLEEVE_OPTIONS}
+          value={shirt.sleeve}
+          onChange={sleeve => setShirt(s => ({ ...s, sleeve }))}
+        />
+        <OptionRow
+          title="Collar"
+          options={COLLAR_OPTIONS}
+          value={shirt.collar}
+          onChange={collar => setShirt(s => ({ ...s, collar }))}
+        />
+
         <h2
           className="text-sm font-semibold tracking-wide uppercase"
           style={{ fontFamily: 'var(--font-sans)', color: 'var(--color-text-muted)', letterSpacing: '0.08em' }}
@@ -69,6 +88,47 @@ export default function DesignsPage() {
             ))}
           </div>
         )}
+      </div>
+    </div>
+  )
+}
+
+// ── Shirt option pills ────────────────────────────────────────────────────────
+
+function OptionRow<K extends string>({
+  title, options, value, onChange,
+}: {
+  title: string
+  options: Record<K, { label: string }>
+  value: K
+  onChange: (key: K) => void
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <h2
+        className="text-sm font-semibold tracking-wide uppercase"
+        style={{ fontFamily: 'var(--font-sans)', color: 'var(--color-text-muted)', letterSpacing: '0.08em' }}
+      >
+        {title}
+      </h2>
+      <div className="flex flex-wrap gap-2">
+        {(Object.keys(options) as K[]).map(key => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={value === key}
+            onClick={() => onChange(key)}
+            className="min-h-[44px] min-w-[44px] px-4 rounded-full border text-sm font-medium transition-colors"
+            style={{
+              fontFamily: 'var(--font-sans)',
+              borderColor: value === key ? 'var(--color-accent)' : 'var(--color-border)',
+              backgroundColor: value === key ? 'var(--color-accent-soft)' : 'var(--color-surface)',
+              color: 'var(--color-text)',
+            }}
+          >
+            {options[key].label}
+          </button>
+        ))}
       </div>
     </div>
   )

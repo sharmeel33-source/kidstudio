@@ -1,4 +1,4 @@
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { LogOut } from 'lucide-react'
 import { toast } from 'sonner'
@@ -72,6 +72,13 @@ function Sidebar() {
             {user.email}
           </p>
         )}
+        <Link
+          to="/about"
+          className="px-3 py-1 text-xs hover:underline"
+          style={{ color: 'var(--color-text-muted)', fontFamily: 'var(--font-sans)' }}
+        >
+          About &amp; credits
+        </Link>
         <button
           type="button"
           onClick={handleSignOut}
