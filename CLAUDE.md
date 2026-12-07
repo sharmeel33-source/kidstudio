@@ -218,3 +218,4 @@ Phase 4 is done and tested. Next up: Phase 5. Checks: `npm run build` and `npm t
   to kids' scale; never use it for measurements.
 - Compress the GLB (about 1.5 MB now) before launch.
 - Deploy to Cloudflare Pages (not done yet).
+- Turn off Supabase new sign-ups and invite users before deploying online.
