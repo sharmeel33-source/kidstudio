@@ -188,6 +188,10 @@ Next up: test Phase 4, then Phase 5. Checks: `npm run build` and `npm test`.
   Configurable on `/standards`; the factory's real habit is not yet known. Sleeves use
   shoulder seam + sleeve centre line.
 - All studio distances are labelled "preview only — not approved".
+- Production-method looks (`logos/effects/`) are one shader plus per-logo maps. They are
+  visual previews: colours are not thread/ink codes, stitch angles are automatic.
+- Woven patch: position, warnings and distances use the patch edge; patch size is shown
+  separately from logo size. The 1 mm fine-detail limit is a rule of thumb, not the factory's.
 
 ### Supabase
 - All SQL lives in `supabase/schema.sql`. I run it by hand in the Supabase SQL Editor.

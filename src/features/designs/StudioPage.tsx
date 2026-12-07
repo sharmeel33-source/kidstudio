@@ -1,7 +1,7 @@
 /** The design studio: build a shirt, place logos on it, save it. */
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Plus, Save, Shirt } from 'lucide-react'
+import { ArrowLeft, Plus, Save, Shirt, ZoomIn, ZoomOut } from 'lucide-react'
 import { toast } from 'sonner'
 import EmptyState from '@/components/EmptyState'
 import { Button } from '@/components/ui/button'
@@ -9,7 +9,10 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useAuth } from '@/app/AuthProvider'
 import { cn } from '@/lib/utils'
 import { dbErrorMessage } from '@/lib/dbErrors'
-import { surfaceAt } from '@/features/garments/surface'
+import { locate, surfaceAt } from '@/features/garments/surface'
+import { DEFAULT_PATCH, patchBox } from '@/features/logos/effects/patch'
+import { useFineDetail } from '@/features/logos/effects/useFineDetail'
+import { VIEW_SCALE } from '@/features/viewer3d/ShirtModel'
 import { DEFAULT_SELECTION, type ShirtSelection } from '@/features/garments/boys-shirt/config'
 import { POSITION_LABELS, startingPlace, type Area, type Position } from '@/features/garments/boys-shirt/placement'
 import { useFabrics } from '@/features/fabrics/useFabrics'
@@ -25,7 +28,9 @@ import type { ViewerLogo } from '@/features/viewer3d/LogoLayer'
 import type { LogoWithUrl } from '@/types/database'
 import { loadDesign, saveDesign, type DesignInput } from './designStore'
 import { fit, offsets, type Box } from './placement/measure'
-import { MAX_WIDTH_MM, MIN_WIDTH_MM, type DesignRow, type Placement } from './placement/schema'
+import {
+  DEFAULT_COLOURS, MAX_WIDTH_MM, MIN_WIDTH_MM, type DesignRow, type Placement,
+} from './placement/schema'
 import ShirtTab from './studio/ShirtTab'
 import PlacementEditor from './studio/PlacementEditor'
 import LogoPickerDialog from './studio/LogoPickerDialog'
@@ -110,6 +115,7 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
   const [picking, setPicking] = useState(false)
   const [focus, setFocus] = useState<ViewFocus | null>(null)
   const captureRef = useRef<CaptureFn | null>(null)
+  const [closeUp, setCloseUp] = useState(false)
 
   const { frames } = useShirtMeshes(draft.shirt.sleeve)
   const art = useLogoArt(logos, draft.placements.map(p => p.logo_id))
@@ -146,6 +152,14 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
     rotation_deg: p.rotation_deg,
   })
 
+  /** what is actually on the shirt: the patch around the logo, or the logo */
+  const outerOf = (p: Placement): Box => {
+    if (p.method !== 'woven_patch') return boxOf(p)
+    const loaded = art.get(p.logo_id)
+    const reach = loaded && loaded !== 'error' ? loaded.reach : Math.hypot(1, 1 / p.aspect) / 2
+    return patchBox(boxOf(p), p.patch, reach)
+  }
+
   const viewerLogos = useMemo<ViewerLogo[]>(
     () => draft.placements.flatMap(p => {
       const loaded = art.get(p.logo_id)
@@ -155,28 +169,55 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
         x_mm: p.x_mm, y_mm: p.y_mm, rotation_deg: p.rotation_deg,
         width_mm: p.width_mm, height_mm: p.width_mm / loaded.aspect,
       }
-      return [{ id: p.id, area: p.area, box, art: loaded }]
+      const outer = p.method === 'woven_patch' ? patchBox(box, p.patch, loaded.reach) : box
+      return [{
+        id: p.id, area: p.area, box, outer, art: loaded,
+        method: p.method, colourCount: p.colour_count, patch: p.patch,
+      }]
     }),
     [draft.placements, art, logos],
+  )
+
+  const fineDetail = useFineDetail(
+    selected?.method === 'embroidery' && selectedArt && selectedArt !== 'error' ? selectedArt : null,
+    selected?.colour_count ?? DEFAULT_COLOURS,
+    selected?.width_mm ?? 0,
   )
 
   const patch = (id: string, changes: Partial<Placement>) =>
     setDraft(d => ({ ...d, placements: d.placements.map(p => (p.id === id ? { ...p, ...changes } : p)) }))
 
-  /** Turns the shirt so the given spot faces the viewer. */
-  function lookAt(area: Area, x: number, y: number) {
-    const [nx, , nz] = surfaceAt(frames[area].pieces[0], x, y).normal
+  /** Turns the shirt so the given spot faces the viewer, or zooms right onto it. */
+  function lookAt(area: Area, x: number, y: number, zoomMm?: number) {
+    const { pieces } = frames[area]
+    const piece = pieces.find(candidate => locate(candidate, x, y)) ?? pieces[0]
+    const { position, normal } = surfaceAt(piece, x, y)
+    const [nx, , nz] = normal
     const facing = area === 'front' ? { x: x / 400, z: 1 }
       : area === 'back' ? { x: 0, z: -1 }
         : { x: nx, z: nz }
-    setFocus(f => ({ ...facing, key: (f?.key ?? 0) + 1 }))
+    const close = zoomMm === undefined ? undefined : {
+      target: position.map(v => v * VIEW_SCALE) as [number, number, number],
+      normal,
+      size: (zoomMm / 1000) * VIEW_SCALE,
+    }
+    setFocus(f => ({ ...facing, close, key: (f?.key ?? 0) + 1 }))
+  }
+
+  /** the longest side of what is on the shirt */
+  const spanOf = (p: Placement) => Math.max(outerOf(p).width_mm, outerOf(p).height_mm)
+
+  function toggleCloseUp() {
+    if (!selected) return
+    setCloseUp(!closeUp)
+    lookAt(selected.area, selected.x_mm, selected.y_mm, closeUp ? undefined : spanOf(selected))
   }
 
   function choosePosition(placement: Placement, position: Position) {
     if (position === 'custom') { patch(placement.id, { position }); return }
     const place = startingPlace(position, frames)
     patch(placement.id, { position, area: place.area, x_mm: place.x, y_mm: place.y })
-    lookAt(place.area, place.x, place.y)
+    lookAt(place.area, place.x, place.y, closeUp ? spanOf(placement) : undefined)
   }
 
   function select(id: string) {
@@ -210,10 +251,13 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
       aspect: loaded.aspect,
       rotation_deg: 0,
       method: null,
+      colour_count: DEFAULT_COLOURS,
+      patch: DEFAULT_PATCH,
       model_version: 1,
     }
     setDraft(d => ({ ...d, placements: [...d.placements, placement] }))
     setSelectedId(placement.id)
+    setCloseUp(false)
     lookAt(place.area, place.x, place.y)
   }
 
@@ -221,6 +265,10 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
     const rest = draft.placements.filter(p => p.id !== id)
     setDraft(d => ({ ...d, placements: rest }))
     setSelectedId(rest[0]?.id ?? null)
+    if (closeUp) {
+      setCloseUp(false)
+      setFocus(f => ({ x: 0, z: 1, key: (f?.key ?? 0) + 1 }))
+    }
   }
 
   async function save() {
@@ -285,6 +333,7 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
         {/* on phones the shirt stays in view while the controls scroll under it */}
         <div className="sticky top-0 z-20 bg-background lg:static lg:min-w-0 lg:flex-1">
           <ShirtViewer
+            onFullView={() => setCloseUp(false)}
             fabric={fabric}
             selection={draft.shirt}
             focus={focus}
@@ -297,6 +346,16 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
             }}
             className="h-[46dvh] w-full rounded-none lg:h-[calc(100dvh-6rem)] lg:rounded-r-2xl"
           />
+          {selected && selectedInLibrary && (
+            <button
+              type="button"
+              onClick={toggleCloseUp}
+              className="absolute bottom-20 right-3 flex min-h-[44px] items-center gap-2 rounded-full border border-border bg-surface/90 px-4 text-sm font-medium text-text shadow-sm"
+            >
+              {closeUp ? <ZoomOut size={16} /> : <ZoomIn size={16} />}
+              {closeUp ? 'Full shirt' : 'Close-up'}
+            </button>
+          )}
         </div>
 
         <div className="flex flex-col gap-4 px-4 pb-6 sm:px-8 lg:h-[calc(100dvh-6rem)] lg:w-80 lg:shrink-0 lg:overflow-y-auto lg:px-0 lg:pr-4">
@@ -337,7 +396,10 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
                       key={p.id}
                       type="button"
                       aria-pressed={p.id === selectedId}
-                      onClick={() => { setSelectedId(p.id); lookAt(p.area, p.x_mm, p.y_mm) }}
+                      onClick={() => {
+                        setSelectedId(p.id)
+                        lookAt(p.area, p.x_mm, p.y_mm, closeUp ? spanOf(p) : undefined)
+                      }}
                       className={cn(
                         'flex min-h-[44px] items-center gap-2 rounded-xl border px-2 py-1 text-left',
                         p.id === selectedId ? 'border-accent bg-accent-soft' : 'border-border bg-surface',
@@ -379,8 +441,11 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
                 <PlacementEditor
                   placement={selected}
                   heightMm={boxOf(selected).height_mm}
-                  offsets={offsets(frames[selected.area], boxOf(selected), references)}
-                  fit={fit(frames[selected.area], boxOf(selected))}
+                  outer={outerOf(selected)}
+                  art={selectedArt ?? null}
+                  fineDetail={fineDetail}
+                  offsets={offsets(frames[selected.area], outerOf(selected), references)}
+                  fit={fit(frames[selected.area], outerOf(selected))}
                   hasBackground={!!selectedArt && selectedArt.opaque}
                   onPosition={position => choosePosition(selected, position)}
                   onChange={changes => patch(selected.id, changes)}

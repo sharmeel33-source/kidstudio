@@ -29,6 +29,8 @@ export interface ViewFocus {
   x: number
   z: number
   key: number
+  /** zoom in on one spot: world position, direction to look from, and size */
+  close?: { target: [number, number, number]; normal: [number, number, number]; size: number }
 }
 
 export interface LogoControls {
@@ -71,39 +73,69 @@ function RendererSetup() {
 export default function ShirtScene({
   texture, selection, activePreset, autoRotate, focus, onUserMove, logos, captureRef,
 }: Props) {
-  const controlsRef = useRef<OrbitControlsImpl>(null)
-  const { camera } = useThree()
+  const controlsRef = useRef<OrbitControlsImpl | null>(null)
+  const { camera, size: viewport } = useThree()
 
   // the camera travels around the shirt, never through it
-  const goal = useRef<THREE.Spherical | null>(null)
+  const goal = useRef<{ view: THREE.Spherical; target: THREE.Vector3 } | null>(null)
+  const fullView = (position: THREE.Vector3) =>
+    ({ view: new THREE.Spherical().setFromVector3(position), target: new THREE.Vector3() })
 
   useEffect(() => {
-    if (!activePreset || activePreset === 'auto') return
-    const p = CAMERA_PRESETS[activePreset]
-    goal.current = new THREE.Spherical().setFromVector3(new THREE.Vector3(...p.position))
+    if (controlsRef.current) controlsRef.current.minDistance = 1.6
+  }, [])
+
+  useEffect(() => {
+    if (!activePreset) return
+    // 360° carries on from where you are, unless that is zoomed in on a logo
+    const zoomed = (controlsRef.current?.target.lengthSq() ?? 0) > 0.001
+    if (activePreset === 'auto' && !zoomed) return
+    const p = CAMERA_PRESETS[activePreset === 'auto' ? 'front' : activePreset]
+    goal.current = fullView(new THREE.Vector3(...p.position))
   }, [activePreset])
 
   useEffect(() => {
     if (!focus) return
+    if (focus.close) {
+      const { target, normal, size } = focus.close
+      // far enough back for the logo to fill most of a narrow or wide screen
+      const fit = size / (2 * Math.tan(THREE.MathUtils.degToRad(23))) * 1.25
+      const distance = THREE.MathUtils.clamp(fit / Math.min(1, viewport.width / viewport.height), 0.22, 1.8)
+      goal.current = {
+        view: new THREE.Spherical().setFromVector3(new THREE.Vector3(...normal).setLength(distance)),
+        target: new THREE.Vector3(...target),
+      }
+      return
+    }
     const side = new THREE.Vector2(focus.x, focus.z).normalize().multiplyScalar(2.5)
-    goal.current = new THREE.Spherical().setFromVector3(new THREE.Vector3(side.x, 0.15, side.y))
-  }, [focus])
+    goal.current = fullView(new THREE.Vector3(side.x, 0.15, side.y))
+    // only a new request moves the camera, not a resized window
+  }, [focus]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useFrame((_, delta) => {
+    const controls = controlsRef.current
     const to = goal.current
-    if (!to) return
-    const now = new THREE.Spherical().setFromVector3(camera.position)
+    if (!to || !controls) return
     const step = 1 - Math.exp(-delta * 9)
-    const turn = Math.atan2(Math.sin(to.theta - now.theta), Math.cos(to.theta - now.theta))
+    const now = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target))
+    const turn = Math.atan2(Math.sin(to.view.theta - now.theta), Math.cos(to.view.theta - now.theta))
     now.theta += turn * step
-    now.phi += (to.phi - now.phi) * step
-    now.radius += (to.radius - now.radius) * step
-    if (Math.abs(turn) + Math.abs(to.phi - now.phi) + Math.abs(to.radius - now.radius) < 0.004) {
-      now.copy(to)
+    now.phi += (to.view.phi - now.phi) * step
+    now.radius += (to.view.radius - now.radius) * step
+    controls.target.lerp(to.target, step)
+
+    const left = Math.abs(turn) + Math.abs(to.view.phi - now.phi) + Math.abs(to.view.radius - now.radius)
+      + controls.target.distanceTo(to.target)
+    if (left < 0.004) {
+      now.copy(to.view)
+      controls.target.copy(to.target)
       goal.current = null
     }
-    camera.position.setFromSpherical(now)
-    controlsRef.current?.update()
+    // allow coming close only while looking at a spot on the surface
+    const limit = to.target.lengthSq() > 0.001 ? 0.18 : 1.6
+    controls.minDistance = goal.current ? Math.min(now.radius, limit) : limit
+    camera.position.setFromSpherical(now).add(controls.target)
+    controls.update()
   })
 
   return (
@@ -166,10 +198,10 @@ export default function ShirtScene({
       />
 
       {/* ── Controls ───────────────────────────────────────────────────── */}
+      {/* minDistance is not a prop: the camera moves above change it for close-ups */}
       <OrbitControls
         ref={controlsRef}
         enablePan={false}
-        minDistance={1.6}
         maxDistance={6.5}
         minPolarAngle={Math.PI * 0.12}
         maxPolarAngle={Math.PI * 0.88}

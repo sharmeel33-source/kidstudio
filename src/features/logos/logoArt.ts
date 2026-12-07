@@ -6,6 +6,8 @@ export interface LogoArt {
   canvas: HTMLCanvasElement
   /** width ÷ height of the trimmed artwork */
   aspect: number
+  /** farthest visible point from the middle, as a share of the width */
+  reach: number
   /** no see-through pixels at all: the background was probably not removed */
   opaque: boolean
 }
@@ -34,6 +36,17 @@ export function trimBounds(data: Uint8ClampedArray, width: number, height: numbe
   return { left, top, width: right - left + 1, height: bottom - top + 1, opaque }
 }
 
+function artReach(data: Uint8ClampedArray, width: number, height: number): number {
+  let farthest = 0
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (data[(y * width + x) * 4 + 3] < VISIBLE_ALPHA) continue
+      farthest = Math.max(farthest, Math.hypot(x + 0.5 - width / 2, y + 0.5 - height / 2))
+    }
+  }
+  return farthest / width
+}
+
 async function loadArt(url: string): Promise<LogoArt> {
   const image = new Image()
   image.crossOrigin = 'anonymous'
@@ -53,8 +66,10 @@ async function loadArt(url: string): Promise<LogoArt> {
   const canvas = document.createElement('canvas')
   canvas.width = bounds.width
   canvas.height = bounds.height
-  canvas.getContext('2d')!.drawImage(full, -bounds.left, -bounds.top)
-  return { canvas, aspect: bounds.width / bounds.height, opaque: bounds.opaque }
+  const trimmed = canvas.getContext('2d')!
+  trimmed.drawImage(full, -bounds.left, -bounds.top)
+  const reach = artReach(trimmed.getImageData(0, 0, bounds.width, bounds.height).data, bounds.width, bounds.height)
+  return { canvas, aspect: bounds.width / bounds.height, reach, opaque: bounds.opaque }
 }
 
 // keyed by storage path: signed URLs change, the file does not
