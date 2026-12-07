@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
+import { UV_UNIT_CM } from '@/features/garments/boys-shirt/config'
 
-// Real-world reference size of the shirt placeholder, in centimetres.
-// When a proper .glb is used, its UVs should be calibrated to these same
-// dimensions so texture scaling stays correct.
-export const SHIRT_BODY_CM = { width: 32, height: 42 }
+/**
+ * Preview width of one photo tile when a fabric has no repeat size saved.
+ * An example value only — the viewer tells the user the scale is not real.
+ */
+export const EXAMPLE_REPEAT_CM = 10
 
 interface ShirtTextureResult {
   texture: THREE.Texture | null
@@ -12,12 +14,9 @@ interface ShirtTextureResult {
 }
 
 /**
- * Loads a fabric image URL as a Three.js texture and sets the UV repeat so
- * the pattern tiles at real-world scale (cm), based on the shirt's reference
- * dimensions and the fabric's pattern repeat size.
- *
- * If repeat dimensions are null (no-repeat fabric), the texture covers the
- * shirt once (1×1 tile).
+ * Loads a fabric image as a texture that tiles at real-world scale: the model's
+ * UVs are measured in the sewing pattern, so one tile = the fabric's repeat (cm).
+ * A missing side is taken from the photo's own proportions.
  */
 export function useShirtTexture(
   imageUrl: string | null,
@@ -31,29 +30,33 @@ export function useShirtTexture(
   useEffect(() => {
     if (!imageUrl) { setTexture(null); return }
 
+    let cancelled = false
     setLoading(true)
     loaderRef.current.load(
       imageUrl,
       (tex) => {
+        if (cancelled) { tex.dispose(); return }
+        const image = tex.image as HTMLImageElement
+        const aspect = image.height / image.width
+        const widthCm = repeatWidthCm
+          ?? (repeatHeightCm ? repeatHeightCm / aspect : EXAMPLE_REPEAT_CM)
+        const heightCm = repeatHeightCm ?? widthCm * aspect
+
+        tex.flipY = false // glTF UV convention
         tex.wrapS = THREE.RepeatWrapping
         tex.wrapT = THREE.RepeatWrapping
-        tex.minFilter = THREE.LinearMipmapLinearFilter
-        tex.magFilter = THREE.LinearFilter
-        tex.generateMipmaps = true
         tex.colorSpace = THREE.SRGBColorSpace
-
-        const repeatX = repeatWidthCm  ? SHIRT_BODY_CM.width  / repeatWidthCm  : 1
-        const repeatY = repeatHeightCm ? SHIRT_BODY_CM.height / repeatHeightCm : 1
-        tex.repeat.set(repeatX, repeatY)
+        tex.anisotropy = 8
+        tex.repeat.set(UV_UNIT_CM / widthCm, UV_UNIT_CM / heightCm)
 
         setTexture(tex)
         setLoading(false)
       },
       undefined,
-      () => { setLoading(false) },
+      () => { if (!cancelled) setLoading(false) },
     )
 
-    return () => { setTexture(null) }
+    return () => { cancelled = true; setTexture(null) }
   }, [imageUrl, repeatWidthCm, repeatHeightCm])
 
   return { texture, loading }

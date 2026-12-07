@@ -1,5 +1,6 @@
 import { Layers, Image, Shirt, ArrowRight, Palette } from 'lucide-react'
 import { motion } from 'framer-motion'
+import { Link } from 'react-router-dom'
 import PageHeader from '@/components/PageHeader'
 import EmptyState from '@/components/EmptyState'
 import { Card, CardContent, CardDescription, CardTitle } from '@/components/ui/card'
@@ -103,6 +104,17 @@ export default function DashboardPage() {
           }
         />
       </section>
+
+      {/* Phones have no sidebar, so the credits link lives here too */}
+      <div className="md:hidden mt-8 flex justify-center">
+        <Link
+          to="/about"
+          className="min-h-[44px] flex items-center px-4 text-sm underline"
+          style={{ color: 'var(--color-text-muted)', fontFamily: 'var(--font-sans)' }}
+        >
+          About &amp; credits
+        </Link>
+      </div>
     </>
   )
 }

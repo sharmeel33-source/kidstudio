@@ -3,16 +3,19 @@ import { Canvas } from '@react-three/fiber'
 import { Loader2 } from 'lucide-react'
 import ShirtScene from './ShirtScene'
 import ViewerOverlay from './ViewerOverlay'
-import { useShirtTexture } from './useShirtTexture'
+import ViewerErrorBoundary from './ViewerErrorBoundary'
+import { useShirtTexture, EXAMPLE_REPEAT_CM } from './useShirtTexture'
 import { DEFAULT_PRESET, type PresetName } from './cameraPresets'
 import type { FabricWithUrl } from '@/types/database'
+import type { ShirtSelection } from '@/features/garments/boys-shirt/config'
 
 interface Props {
   fabric: FabricWithUrl | null
+  selection: ShirtSelection
   className?: string
 }
 
-export default function ShirtViewer({ fabric, className = '' }: Props) {
+export default function ShirtViewer({ fabric, selection, className = '' }: Props) {
   const [activePreset, setActivePreset] = useState<PresetName>(DEFAULT_PRESET)
 
   const { texture, loading: textureLoading } = useShirtTexture(
@@ -39,26 +42,38 @@ export default function ShirtViewer({ fabric, className = '' }: Props) {
         </div>
       )}
 
+      {fabric && !(fabric.repeat_width_cm || fabric.repeat_height_cm) && (
+        <p
+          className="absolute top-3 left-3 right-3 z-10 mx-auto w-fit rounded-full px-3 py-1.5 text-xs text-center"
+          style={{ fontFamily: 'var(--font-sans)', backgroundColor: 'var(--color-accent-soft)', color: 'var(--color-text)' }}
+        >
+          No repeat size saved. Pattern scale is an example ({EXAMPLE_REPEAT_CM} cm), not real.
+        </p>
+      )}
+
       {/* R3F Canvas — alpha:true so CSS gradient shows as background */}
-      <Canvas
-        shadows
-        camera={{ position: [0, 0.3, 2.8], fov: 46 }}
-        dpr={[1, 2]}
-        gl={{
-          antialias: true,
-          alpha: true,
-          powerPreference: 'default',
-        }}
-        style={{ width: '100%', height: '100%' }}
-      >
-        <Suspense fallback={null}>
-          <ShirtScene
-            texture={texture}
-            activePreset={activePreset}
-            autoRotate={activePreset === 'auto'}
-          />
-        </Suspense>
-      </Canvas>
+      <ViewerErrorBoundary>
+        <Canvas
+          shadows
+          camera={{ position: [0, 0.15, 2.8], fov: 46 }}
+          dpr={[1, 2]}
+          gl={{
+            antialias: true,
+            alpha: true,
+            powerPreference: 'default',
+          }}
+          style={{ width: '100%', height: '100%' }}
+        >
+          <Suspense fallback={null}>
+            <ShirtScene
+              texture={texture}
+              selection={selection}
+              activePreset={activePreset}
+              autoRotate={activePreset === 'auto'}
+            />
+          </Suspense>
+        </Canvas>
+      </ViewerErrorBoundary>
 
       {/* Camera preset buttons */}
       <ViewerOverlay activePreset={activePreset} onPreset={setActivePreset} />

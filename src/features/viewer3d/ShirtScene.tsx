@@ -1,13 +1,15 @@
-import { useRef, useEffect } from 'react'
+import { Suspense, useRef, useEffect } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
-import { OrbitControls, ContactShadows, Environment } from '@react-three/drei'
+import { OrbitControls, ContactShadows, Environment, Html } from '@react-three/drei'
 import * as THREE from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
 import ShirtModel from './ShirtModel'
+import type { ShirtSelection } from '@/features/garments/boys-shirt/config'
 import { CAMERA_PRESETS, type PresetName } from './cameraPresets'
 
 interface Props {
   texture: THREE.Texture | null
+  selection: ShirtSelection
   activePreset: PresetName
   autoRotate: boolean
 }
@@ -23,12 +25,12 @@ function RendererSetup() {
   return null
 }
 
-export default function ShirtScene({ texture, activePreset, autoRotate }: Props) {
+export default function ShirtScene({ texture, selection, activePreset, autoRotate }: Props) {
   const controlsRef = useRef<OrbitControlsImpl>(null)
   const { camera } = useThree()
 
-  const targetPos  = useRef(new THREE.Vector3(0, 0.3, 2.8))
-  const targetLook = useRef(new THREE.Vector3(0, 0.15, 0))
+  const targetPos  = useRef(new THREE.Vector3(0, 0.15, 2.8))
+  const targetLook = useRef(new THREE.Vector3(0, 0, 0))
   const animating  = useRef(false)
 
   useEffect(() => {
@@ -87,7 +89,17 @@ export default function ShirtScene({ texture, activePreset, autoRotate }: Props)
       <directionalLight position={[0.5, -1, -4]} intensity={0.5} color="#fff4ec" />
 
       {/* ── Shirt ──────────────────────────────────────────────────────── */}
-      <ShirtModel texture={texture} />
+      <Suspense
+        fallback={
+          <Html center>
+            <span className="text-sm whitespace-nowrap" style={{ fontFamily: 'var(--font-sans)', color: 'var(--color-text-muted)' }}>
+              Loading shirt…
+            </span>
+          </Html>
+        }
+      >
+        <ShirtModel texture={texture} selection={selection} />
+      </Suspense>
 
       {/* ── Soft ground shadow ─────────────────────────────────────────── */}
       <ContactShadows
