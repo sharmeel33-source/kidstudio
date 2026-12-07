@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react'
 import imageCompression from 'browser-image-compression'
-import { Upload } from 'lucide-react'
+import { Upload, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/app/AuthProvider'
@@ -22,9 +22,18 @@ export default function LogoUploadModal({ open, onClose, onUploaded }: LogoUploa
   const [file, setFile] = useState<File | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [name, setName] = useState('')
+  const [nameError, setNameError] = useState('')
+  const [uploading, setUploading] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  function reset() { setStep('pick'); setFile(null); setPreviewUrl(null); setName('') }
+  function reset() {
+    setStep('pick')
+    setFile(null)
+    setPreviewUrl(null)
+    setName('')
+    setNameError('')
+    setUploading(false)
+  }
   function handleClose() { reset(); onClose() }
 
   function onFileSelected(f: File | undefined) {
@@ -36,8 +45,15 @@ export default function LogoUploadModal({ open, onClose, onUploaded }: LogoUploa
   }
 
   async function handleUpload() {
-    if (!user || !file) return
-    if (!name.trim()) { toast.error('Please enter a name for this logo.'); return }
+    if (!name.trim()) { setNameError('Please enter a name for this logo.'); return }
+    setNameError('')
+
+    if (!user || !file) {
+      toast.error('Something went wrong — please close and try again.')
+      return
+    }
+
+    setUploading(true)
     setStep('uploading')
     try {
       const compressed = await imageCompression(file, {
@@ -60,19 +76,23 @@ export default function LogoUploadModal({ open, onClose, onUploaded }: LogoUploa
       } as Record<string, unknown>)
       if (dbError) throw dbError
 
-      toast.success('Logo uploaded! Use the wand button to remove the background.')
+      toast.success('Logo saved! Tap the wand icon to remove the background.')
       onUploaded()
       handleClose()
     } catch (err) {
-      console.error(err)
-      toast.error('Upload failed. Please try again.')
+      const msg = err instanceof Error ? err.message : 'Upload failed. Please try again.'
+      toast.error(msg)
       setStep('details')
+    } finally {
+      setUploading(false)
     }
   }
 
   return (
     <Dialog open={open} onOpenChange={o => { if (!o) handleClose() }}>
       <DialogContent className="sm:max-w-sm">
+
+        {/* ── Step: pick ──────────────────────────────────────────────── */}
         {step === 'pick' && (
           <>
             <DialogHeader>
@@ -100,6 +120,7 @@ export default function LogoUploadModal({ open, onClose, onUploaded }: LogoUploa
           </>
         )}
 
+        {/* ── Step: details ───────────────────────────────────────────── */}
         {step === 'details' && (
           <>
             <DialogHeader>
@@ -108,50 +129,66 @@ export default function LogoUploadModal({ open, onClose, onUploaded }: LogoUploa
             </DialogHeader>
 
             {previewUrl && (
-              <div
-                className="rounded-xl flex items-center justify-center p-4 mb-2"
+              <div className="rounded-xl flex items-center justify-center p-4 mb-2"
                 style={{
                   backgroundImage: 'repeating-conic-gradient(#e9dfd0 0% 25%, #f4eee5 0% 50%)',
-                  backgroundSize: '20px 20px',
-                  minHeight: '120px',
-                }}
-              >
+                  backgroundSize: '20px 20px', minHeight: '120px',
+                }}>
                 <img src={previewUrl} alt="Logo preview" className="max-h-24 max-w-full object-contain" />
               </div>
             )}
 
             <div className="flex flex-col gap-1.5">
-              <label className="text-sm font-medium" style={{ fontFamily: 'var(--font-sans)', color: 'var(--color-text)' }}>
+              <label className="text-sm font-medium"
+                style={{ fontFamily: 'var(--font-sans)', color: 'var(--color-text)' }}>
                 Logo name <span style={{ color: 'var(--color-accent)' }}>*</span>
               </label>
               <input
-                type="text" value={name} onChange={e => setName(e.target.value)}
+                type="text" value={name}
+                onChange={e => { setName(e.target.value); setNameError('') }}
                 placeholder="e.g. Main brand logo"
                 className="w-full h-11 px-3 rounded-xl border outline-none"
                 style={{
                   fontFamily: 'var(--font-sans)', color: 'var(--color-text)',
-                  backgroundColor: 'var(--color-surface)', borderColor: 'var(--color-border)', fontSize: '1rem',
+                  backgroundColor: 'var(--color-surface)',
+                  borderColor: nameError ? 'var(--color-danger)' : 'var(--color-border)',
+                  fontSize: '1rem',
                 }}
-                onFocus={e => (e.currentTarget.style.borderColor = 'var(--color-accent)')}
-                onBlur={e => (e.currentTarget.style.borderColor = 'var(--color-border)')}
+                onFocus={e => { if (!nameError) e.currentTarget.style.borderColor = 'var(--color-accent)' }}
+                onBlur={e => { if (!nameError) e.currentTarget.style.borderColor = 'var(--color-border)' }}
               />
+              {nameError && (
+                <p className="text-xs" style={{ color: 'var(--color-danger)', fontFamily: 'var(--font-sans)' }}>
+                  {nameError}
+                </p>
+              )}
             </div>
 
             <div className="flex gap-3 mt-2">
-              <Button variant="outline" size="sm" onClick={() => setStep('pick')} type="button">Back</Button>
-              <Button size="sm" onClick={handleUpload} type="button" className="flex-1">Save logo</Button>
+              <Button variant="outline" size="sm" type="button" onClick={() => setStep('pick')}>
+                Back
+              </Button>
+              <Button size="sm" type="button" className="flex-1 gap-2"
+                onClick={handleUpload} disabled={uploading}>
+                {uploading
+                  ? <><Loader2 size={15} className="animate-spin" /> Saving…</>
+                  : 'Save logo'}
+              </Button>
             </div>
           </>
         )}
 
+        {/* ── Step: uploading ─────────────────────────────────────────── */}
         {step === 'uploading' && (
           <div className="flex flex-col items-center gap-4 py-8">
-            <div className="w-10 h-10 rounded-full border-2 border-t-transparent animate-spin" style={{ borderColor: 'var(--color-accent)' }} />
+            <div className="w-10 h-10 rounded-full border-2 border-t-transparent animate-spin"
+              style={{ borderColor: 'var(--color-accent)' }} />
             <p style={{ fontFamily: 'var(--font-sans)', color: 'var(--color-text-muted)' }} className="text-sm">
               Uploading…
             </p>
           </div>
         )}
+
       </DialogContent>
     </Dialog>
   )
