@@ -136,3 +136,52 @@ create policy "Users delete own logos"
     bucket_id = 'logos'
     and auth.uid()::text = (storage.foldername(name))[1]
   );
+
+
+-- ══════════════════════════════════════════════════════════════════════════════
+-- PHASE 3 — Run only the section below if Phases 1-2 are already applied.
+-- ══════════════════════════════════════════════════════════════════════════════
+
+
+-- ── 7. designs ─────────────────────────────────────────────────────────────
+-- Stores a user's saved shirt designs.
+-- fabric_id links to the chosen fabric (nullable so the row can be created
+-- before a fabric is chosen).  Phase 4 will add logo placement columns.
+
+create table if not exists public.designs (
+  id              uuid primary key default gen_random_uuid(),
+  user_id         uuid references auth.users on delete cascade not null,
+  name            text not null default 'Untitled design',
+  garment_type    text not null default 'boys-shirt',
+  fabric_id       uuid references public.fabrics(id) on delete set null,
+  status          text not null default 'draft'
+                    check (status in ('draft', 'approved')),
+  created_at      timestamptz default now() not null,
+  updated_at      timestamptz default now() not null
+);
+
+-- Keep updated_at current automatically
+create or replace function public.set_updated_at()
+returns trigger language plpgsql as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+
+drop trigger if exists designs_set_updated_at on public.designs;
+create trigger designs_set_updated_at
+  before update on public.designs
+  for each row execute procedure public.set_updated_at();
+
+-- Grant to the authenticated role so PostgREST can execute queries
+grant select, insert, update, delete
+  on public.designs to authenticated;
+
+-- Row Level Security
+alter table public.designs enable row level security;
+
+create policy "Users can manage own designs"
+  on public.designs for all
+  using  (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
