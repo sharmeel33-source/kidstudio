@@ -12,6 +12,20 @@ export interface Fabric {
   storage_path: string
   repeat_width_cm: number | null
   repeat_height_cm: number | null
+  original_path: string | null
+  edit_settings: unknown
+  is_plain: boolean
+  repeats_x: number | null
+  repeats_y: number | null
+  crop_width_cm: number | null
+  crop_height_cm: number | null
+  label_path: string | null
+  sort_ref_no: string | null
+  fabric_width: string | null
+  gsm: string | null
+  yarn_count: string | null
+  composition: string | null
+  supplier: string | null
   created_at: string
   updated_at: string
 }

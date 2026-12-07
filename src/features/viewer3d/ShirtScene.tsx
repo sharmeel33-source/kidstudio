@@ -18,8 +18,8 @@ interface Props {
 function RendererSetup() {
   const { gl } = useThree()
   useEffect(() => {
-    gl.toneMapping = THREE.ACESFilmicToneMapping
-    gl.toneMappingExposure = 1.05
+    gl.toneMapping = THREE.NeutralToneMapping // keeps fabric colours true
+    gl.toneMappingExposure = 1
     gl.outputColorSpace = THREE.SRGBColorSpace
   }, [gl])
   return null
