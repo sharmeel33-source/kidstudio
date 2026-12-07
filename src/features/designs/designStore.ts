@@ -1,0 +1,55 @@
+/** Loading, saving and deleting designs in Supabase. */
+import { useCallback, useEffect, useState } from 'react'
+import { supabase } from '@/lib/supabase'
+import { dbErrorMessage } from '@/lib/dbErrors'
+import { designRowSchema, type DesignRow } from './placement/schema'
+
+export type DesignInput = Omit<DesignRow, 'id' | 'updated_at'>
+
+export async function loadDesign(id: string): Promise<DesignRow | null> {
+  const { data, error } = await supabase.from('designs').select('*').eq('id', id).maybeSingle()
+  if (error) throw error
+  return data ? designRowSchema.parse(data) : null
+}
+
+export async function saveDesign(userId: string, id: string | null, input: DesignInput): Promise<DesignRow> {
+  const query = id
+    ? supabase.from('designs').update(input).eq('id', id)
+    : supabase.from('designs').insert({ ...input, user_id: userId, garment_type: 'boys-shirt' })
+  const { data, error } = await query.select('*').single()
+  if (error) throw error
+  return designRowSchema.parse(data)
+}
+
+export async function deleteDesign(id: string): Promise<void> {
+  const { error } = await supabase.from('designs').delete().eq('id', id)
+  if (error) throw error
+}
+
+export function useDesigns() {
+  const [designs, setDesigns] = useState<DesignRow[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [unreadable, setUnreadable] = useState(0)
+
+  const refetch = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    const { data, error } = await supabase
+      .from('designs')
+      .select('*')
+      .order('updated_at', { ascending: false })
+    if (error) {
+      setError(dbErrorMessage(error, 'Could not load your designs.'))
+    } else {
+      const parsed = (data ?? []).map(row => designRowSchema.safeParse(row))
+      setDesigns(parsed.flatMap(p => (p.success ? [p.data] : [])))
+      setUnreadable(parsed.filter(p => !p.success).length)
+    }
+    setLoading(false)
+  }, [])
+
+  useEffect(() => { refetch() }, [refetch])
+
+  return { designs, loading, error, unreadable, refetch }
+}

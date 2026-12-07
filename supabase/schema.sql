@@ -217,3 +217,112 @@ alter table public.fabrics enable row level security;
 
 -- Original and label photos live in the private "fabrics" bucket under
 -- {user_id}/..., so the storage policies in section 5 already protect them.
+
+
+-- ══════════════════════════════════════════════════════════════════════════════
+-- PHASE 4 — Logo placement. Run only this section if the sections above are
+-- already applied. Safe to run more than once, and it also works if section 7
+-- was never run.
+-- ══════════════════════════════════════════════════════════════════════════════
+
+
+-- ── 9. designs with logo placements, placement standards ────────────────────
+create or replace function public.set_updated_at()
+returns trigger language plpgsql as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+
+create table if not exists public.designs (
+  id           uuid primary key default gen_random_uuid(),
+  user_id      uuid references auth.users on delete cascade not null,
+  name         text not null default 'Untitled design',
+  garment_type text not null default 'boys-shirt',
+  fabric_id    uuid references public.fabrics(id) on delete set null,
+  status       text not null default 'draft' check (status in ('draft', 'approved')),
+  created_at   timestamptz default now() not null,
+  updated_at   timestamptz default now() not null
+);
+
+alter table public.designs
+  add column if not exists sleeve     text  not null default 'full',
+  add column if not exists collar     text  not null default 'regular',
+  add column if not exists placements jsonb not null default '[]'::jsonb,
+  add column if not exists thumbnail  text;
+
+drop trigger if exists designs_set_updated_at on public.designs;
+create trigger designs_set_updated_at
+  before update on public.designs
+  for each row execute procedure public.set_updated_at();
+
+grant select, insert, update, delete on public.designs to authenticated;
+alter table public.designs enable row level security;
+
+drop policy if exists "Users can manage own designs" on public.designs;
+create policy "Users can manage own designs"
+  on public.designs for all
+  using  (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+-- The business's standard logo sizes and positions per garment size.
+-- Starts EMPTY: values are only ever typed in by the business.
+create table if not exists public.placement_standards (
+  id             uuid primary key default gen_random_uuid(),
+  user_id        uuid references auth.users on delete cascade not null,
+  garment_type   text not null default 'boys-shirt',
+  size_label     text not null,
+  position       text not null check (position in
+                   ('left_chest', 'right_chest', 'centre_chest',
+                    'back_yoke', 'left_sleeve', 'right_sleeve')),
+  method         text check (method in
+                   ('embroidery', 'screen_print', 'heat_transfer', 'woven_patch')),
+  logo_width_cm  numeric(5,2),
+  logo_height_cm numeric(5,2),
+  down_cm        numeric(5,2),
+  across_cm      numeric(5,2),
+  down_from      text not null default 'high_point_shoulder'
+                   check (down_from in ('high_point_shoulder', 'neck_seam')),
+  across_from    text not null default 'centre_line'
+                   check (across_from in ('centre_line', 'side_edge')),
+  status         text not null default 'draft'
+                   check (status in ('draft', 'proposed', 'approved')),
+  created_at     timestamptz default now() not null,
+  updated_at     timestamptz default now() not null,
+  unique (user_id, garment_type, size_label, position)
+);
+
+drop trigger if exists placement_standards_set_updated_at on public.placement_standards;
+create trigger placement_standards_set_updated_at
+  before update on public.placement_standards
+  for each row execute procedure public.set_updated_at();
+
+grant select, insert, update, delete on public.placement_standards to authenticated;
+alter table public.placement_standards enable row level security;
+
+drop policy if exists "Users can manage own placement standards" on public.placement_standards;
+create policy "Users can manage own placement standards"
+  on public.placement_standards for all
+  using  (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+-- Which points the business measures logo positions from.
+create table if not exists public.placement_settings (
+  user_id      uuid references auth.users on delete cascade not null,
+  garment_type text not null default 'boys-shirt',
+  down_from    text not null default 'high_point_shoulder'
+                 check (down_from in ('high_point_shoulder', 'neck_seam')),
+  across_from  text not null default 'centre_line'
+                 check (across_from in ('centre_line', 'side_edge')),
+  primary key (user_id, garment_type)
+);
+
+grant select, insert, update, delete on public.placement_settings to authenticated;
+alter table public.placement_settings enable row level security;
+
+drop policy if exists "Users can manage own placement settings" on public.placement_settings;
+create policy "Users can manage own placement settings"
+  on public.placement_settings for all
+  using  (auth.uid() = user_id)
+  with check (auth.uid() = user_id);

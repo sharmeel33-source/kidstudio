@@ -142,7 +142,8 @@ export default function AppShell() {
 
       <main className="md:pl-56 pb-20 md:pb-0">
         <motion.div
-          key={location.pathname}
+          // one key for the whole studio, so a first save does not reload it
+          key={location.pathname.startsWith('/designs/') ? 'studio' : location.pathname}
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] }}

@@ -5,6 +5,8 @@ import PageHeader from '@/components/PageHeader'
 import EmptyState from '@/components/EmptyState'
 import { Card, CardContent, CardDescription, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import DesignCard from '@/features/designs/DesignCard'
+import { useDesigns } from '@/features/designs/designStore'
 
 const quickActions = [
   {
@@ -37,6 +39,8 @@ const item = {
 }
 
 export default function DashboardPage() {
+  const { designs, loading, error } = useDesigns()
+
   return (
     <>
       <PageHeader
@@ -93,16 +97,26 @@ export default function DashboardPage() {
         >
           Recent designs
         </p>
-        <EmptyState
-          icon={Palette}
-          title="No designs yet"
-          description="Once you create your first design it will appear here."
-          action={
-            <Button size="sm" type="button">
-              Start your first design
-            </Button>
-          }
-        />
+        {loading ? (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            {[1, 2].map(i => <div key={i} className="aspect-[4/5] animate-pulse rounded-[14px] bg-surface-muted" />)}
+          </div>
+        ) : designs.length > 0 ? (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            {designs.slice(0, 4).map(design => <DesignCard key={design.id} design={design} />)}
+          </div>
+        ) : (
+          <EmptyState
+            icon={Palette}
+            title={error ? 'Could not load designs' : 'No designs yet'}
+            description={error ?? 'Once you create your first design it will appear here.'}
+            action={
+              <Button size="default" asChild>
+                <Link to="/designs/new">Start your first design</Link>
+              </Button>
+            }
+          />
+        )}
       </section>
 
       {/* Phones have no sidebar, so the credits link lives here too */}

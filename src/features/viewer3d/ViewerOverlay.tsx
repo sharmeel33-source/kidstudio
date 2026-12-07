@@ -2,7 +2,7 @@ import { RotateCcw } from 'lucide-react'
 import type { PresetName } from './cameraPresets'
 
 interface Props {
-  activePreset: PresetName
+  activePreset: PresetName | null
   onPreset: (p: PresetName) => void
 }
 
@@ -29,7 +29,7 @@ export default function ViewerOverlay({ activePreset, onPreset }: Props) {
           key={key}
           type="button"
           onClick={() => onPreset(key)}
-          className="px-3.5 py-1 rounded-full text-xs font-medium transition-colors"
+          className="min-h-[44px] px-3.5 rounded-full text-xs font-medium transition-colors"
           style={{
             backgroundColor: activePreset === key ? 'var(--color-accent)' : 'transparent',
             color: activePreset === key ? '#fff' : 'var(--color-text-muted)',
@@ -43,7 +43,7 @@ export default function ViewerOverlay({ activePreset, onPreset }: Props) {
       <button
         type="button"
         onClick={() => onPreset(is360 ? 'front' : 'auto')}
-        className="flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-medium transition-colors"
+        className="flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-full text-xs font-medium transition-colors"
         style={{
           backgroundColor: is360 ? 'var(--color-accent)' : 'transparent',
           color: is360 ? '#fff' : 'var(--color-text-muted)',

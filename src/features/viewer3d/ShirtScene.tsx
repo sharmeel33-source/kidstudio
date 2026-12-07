@@ -1,17 +1,60 @@
-import { Suspense, useRef, useEffect } from 'react'
+import { Suspense, useRef, useEffect, type RefObject } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls, ContactShadows, Environment, Html } from '@react-three/drei'
 import * as THREE from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
-import ShirtModel from './ShirtModel'
+import ShirtModel, { VIEW_SCALE } from './ShirtModel'
+import LogoLayer, { type ViewerLogo } from './LogoLayer'
+import ThumbnailCapture, { type CaptureFn } from './ThumbnailCapture'
+import { useShirtMeshes } from './useShirtMeshes'
 import type { ShirtSelection } from '@/features/garments/boys-shirt/config'
+import type { Area } from '@/features/garments/boys-shirt/placement'
 import { CAMERA_PRESETS, type PresetName } from './cameraPresets'
 
 interface Props {
   texture: THREE.Texture | null
   selection: ShirtSelection
-  activePreset: PresetName
+  activePreset: PresetName | null
   autoRotate: boolean
+  /** turn the camera to look at a spot on the shirt; a new key repeats the move */
+  focus?: ViewFocus | null
+  /** the user rotated or zoomed by hand */
+  onUserMove?: () => void
+  logos?: LogoControls
+  captureRef?: RefObject<CaptureFn | null>
+}
+
+export interface ViewFocus {
+  /** horizontal direction to look from */
+  x: number
+  z: number
+  key: number
+}
+
+export interface LogoControls {
+  items: ViewerLogo[]
+  selectedId: string | null
+  onSelect: (id: string) => void
+  onMove: (id: string, area: Area, x: number, y: number) => void
+}
+
+function Shirt({ texture, selection, logos }: Pick<Props, 'texture' | 'selection' | 'logos'>) {
+  const { geometries, frames } = useShirtMeshes(selection.sleeve)
+  const model = <ShirtModel texture={texture} selection={selection} />
+  if (!logos) return model
+
+  return (
+    <LogoLayer
+      logos={logos.items}
+      selectedId={logos.selectedId}
+      onSelect={logos.onSelect}
+      onMove={logos.onMove}
+      frames={frames}
+      geometries={geometries}
+    >
+      {model}
+    </LogoLayer>
+  )
 }
 
 /** Sets tone-mapping once on mount — keeps colours accurate and punchy. */
@@ -25,34 +68,42 @@ function RendererSetup() {
   return null
 }
 
-export default function ShirtScene({ texture, selection, activePreset, autoRotate }: Props) {
+export default function ShirtScene({
+  texture, selection, activePreset, autoRotate, focus, onUserMove, logos, captureRef,
+}: Props) {
   const controlsRef = useRef<OrbitControlsImpl>(null)
   const { camera } = useThree()
 
-  const targetPos  = useRef(new THREE.Vector3(0, 0.15, 2.8))
-  const targetLook = useRef(new THREE.Vector3(0, 0, 0))
-  const animating  = useRef(false)
+  // the camera travels around the shirt, never through it
+  const goal = useRef<THREE.Spherical | null>(null)
 
   useEffect(() => {
-    if (activePreset === 'auto') return
+    if (!activePreset || activePreset === 'auto') return
     const p = CAMERA_PRESETS[activePreset]
-    targetPos.current.set(...p.position)
-    targetLook.current.set(...p.target)
-    animating.current = true
+    goal.current = new THREE.Spherical().setFromVector3(new THREE.Vector3(...p.position))
   }, [activePreset])
 
-  useFrame(() => {
-    if (!animating.current) return
-    const cam = camera as THREE.PerspectiveCamera
-    cam.position.lerp(targetPos.current, 0.1)
-    controlsRef.current?.target.lerp(targetLook.current, 0.1)
-    controlsRef.current?.update()
-    if (cam.position.distanceTo(targetPos.current) < 0.004) {
-      cam.position.copy(targetPos.current)
-      controlsRef.current?.target.copy(targetLook.current)
-      controlsRef.current?.update()
-      animating.current = false
+  useEffect(() => {
+    if (!focus) return
+    const side = new THREE.Vector2(focus.x, focus.z).normalize().multiplyScalar(2.5)
+    goal.current = new THREE.Spherical().setFromVector3(new THREE.Vector3(side.x, 0.15, side.y))
+  }, [focus])
+
+  useFrame((_, delta) => {
+    const to = goal.current
+    if (!to) return
+    const now = new THREE.Spherical().setFromVector3(camera.position)
+    const step = 1 - Math.exp(-delta * 9)
+    const turn = Math.atan2(Math.sin(to.theta - now.theta), Math.cos(to.theta - now.theta))
+    now.theta += turn * step
+    now.phi += (to.phi - now.phi) * step
+    now.radius += (to.radius - now.radius) * step
+    if (Math.abs(turn) + Math.abs(to.phi - now.phi) + Math.abs(to.radius - now.radius) < 0.004) {
+      now.copy(to)
+      goal.current = null
     }
+    camera.position.setFromSpherical(now)
+    controlsRef.current?.update()
   })
 
   return (
@@ -98,8 +149,11 @@ export default function ShirtScene({ texture, selection, activePreset, autoRotat
           </Html>
         }
       >
-        <ShirtModel texture={texture} selection={selection} />
+        <group scale={VIEW_SCALE}>
+          <Shirt texture={texture} selection={selection} logos={logos} />
+        </group>
       </Suspense>
+      {captureRef && <ThumbnailCapture captureRef={captureRef} />}
 
       {/* ── Soft ground shadow ─────────────────────────────────────────── */}
       <ContactShadows
@@ -121,6 +175,7 @@ export default function ShirtScene({ texture, selection, activePreset, autoRotat
         maxPolarAngle={Math.PI * 0.88}
         autoRotate={autoRotate}
         autoRotateSpeed={1.2}
+        onStart={() => { goal.current = null; onUserMove?.() }}
         makeDefault
       />
     </>

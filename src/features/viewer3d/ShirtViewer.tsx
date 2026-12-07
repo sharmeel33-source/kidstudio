@@ -1,7 +1,8 @@
-import { Suspense, useState } from 'react'
+import { Suspense, useState, type RefObject } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { Loader2 } from 'lucide-react'
-import ShirtScene from './ShirtScene'
+import ShirtScene, { type LogoControls, type ViewFocus } from './ShirtScene'
+import type { CaptureFn } from './ThumbnailCapture'
 import ViewerOverlay from './ViewerOverlay'
 import ViewerErrorBoundary from './ViewerErrorBoundary'
 import { useShirtTexture } from './useShirtTexture'
@@ -14,10 +15,20 @@ interface Props {
   fabric: FabricWithUrl | null
   selection: ShirtSelection
   className?: string
+  logos?: LogoControls
+  focus?: ViewFocus | null
+  captureRef?: RefObject<CaptureFn | null>
 }
 
-export default function ShirtViewer({ fabric, selection, className = '' }: Props) {
-  const [activePreset, setActivePreset] = useState<PresetName>(DEFAULT_PRESET)
+export default function ShirtViewer({ fabric, selection, className = '', logos, focus, captureRef }: Props) {
+  const [activePreset, setActivePreset] = useState<PresetName | null>(DEFAULT_PRESET)
+
+  // turning to a logo leaves the fixed views, so their buttons un-highlight
+  const [seenFocus, setSeenFocus] = useState(focus?.key)
+  if (focus?.key !== seenFocus) {
+    setSeenFocus(focus?.key)
+    setActivePreset(null)
+  }
 
   const tile = fabric ? tileSizeCm(fabric) : null
   const { texture, loading: textureLoading } = useShirtTexture(
@@ -72,6 +83,13 @@ export default function ShirtViewer({ fabric, selection, className = '' }: Props
               selection={selection}
               activePreset={activePreset}
               autoRotate={activePreset === 'auto'}
+              focus={focus}
+              onUserMove={() => setActivePreset(current => (current === 'auto' ? current : null))}
+              logos={logos && {
+                ...logos,
+                onSelect: id => { setActivePreset(null); logos.onSelect(id) },
+              }}
+              captureRef={captureRef}
             />
           </Suspense>
         </Canvas>

@@ -131,7 +131,7 @@ so new garments can be added without touching existing ones.
 - [x] Phase 1 — Design system, app shell (sidebar + mobile bottom nav), dashboard
 - [x] Phase 2 — Supabase, login, fabric upload (camera, crop, compress, scale), logo upload (background removal), libraries
 - [x] Phase 3 — 3D shirt viewer with real fabric texture at correct scale
-- [ ] Phase 4 — Shirt configuration + logo placement on 3D (drag, resize, cm readout, placement standards)
+- [x] Phase 4 — Shirt configuration + logo placement on 3D (drag, resize, cm readout, placement standards) (awaiting my testing)
 - [ ] Phase 5 — AI logo advisor (rules engine + Gemini via Edge Function, approve flow)
 - [ ] Phase 6 — Size chart engine (9 sizes, grading, validation, versions, cm/inch, compare)
 - [ ] Phase 7 — Technical drawings, BOM, colorways, tech pack PDF, sharing
@@ -151,7 +151,7 @@ Update the checkboxes in this file when a phase is complete.
 
 ## 9. Current state (December 2026)
 
-Next up: Phase 4. Checks: `npm run build` and `npm test`.
+Next up: test Phase 4, then Phase 5. Checks: `npm run build` and `npm test`.
 
 ### 3D shirt (modular model)
 - `public/models/boys-shirt.glb`, built by `model-source/build_shirt.py` from
@@ -176,6 +176,18 @@ Next up: Phase 4. Checks: `npm run build` and `npm test`.
   skipped, the scale is shown as "example only". Plain fabrics skip this step.
 - A saved tile is exactly `crop_width_cm × crop_height_cm` and holds
   `repeats_x × repeats_y` repeats. Keep this true.
+
+### Logo placement (Phase 4)
+- Logos are drawn in the garment's pattern space (not projected decals), so cm are true
+  to the cloth. Maths: `garments/surface.ts`, `garments/boys-shirt/placement.ts`,
+  `designs/placement/measure.ts`.
+- Placements are saved in `designs.placements` (jsonb) as mm in an area frame. They refer
+  to model version 1: rescaling the model needs a migration of saved placements.
+- Preset positions are "starting position — not a standard". Never save them as standards.
+- Default reference points: high point of shoulder (down), centre front/back (across).
+  Configurable on `/standards`; the factory's real habit is not yet known. Sleeves use
+  shoulder seam + sleeve centre line.
+- All studio distances are labelled "preview only — not approved".
 
 ### Supabase
 - All SQL lives in `supabase/schema.sql`. I run it by hand in the Supabase SQL Editor.
