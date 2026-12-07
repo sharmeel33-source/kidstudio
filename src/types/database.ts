@@ -39,17 +39,6 @@ export interface Logo {
   created_at: string
 }
 
-export interface Design {
-  id: string
-  user_id: string
-  name: string
-  garment_type: string
-  fabric_id: string | null
-  status: 'draft' | 'approved'
-  created_at: string
-  updated_at: string
-}
-
 export interface FabricWithUrl extends Fabric {
   imageUrl: string | null
 }

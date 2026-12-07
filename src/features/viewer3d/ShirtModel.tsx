@@ -9,7 +9,7 @@ interface Props {
 }
 
 // Display size only: enlarges the real-size (metres) model to fill the scene.
-const VIEW_SCALE = 1.8
+export const VIEW_SCALE = 1.8
 
 export default function ShirtModel({ texture, selection }: Props) {
   // second argument off: the file is not Draco-compressed, so no decoder download
@@ -27,7 +27,7 @@ export default function ShirtModel({ texture, selection }: Props) {
     })
   }, [model, fabric, selection])
 
-  return <primitive object={model} scale={VIEW_SCALE} />
+  return <primitive object={model} />
 }
 
 function useFabricMaterial(texture: THREE.Texture | null): THREE.MeshStandardMaterial {

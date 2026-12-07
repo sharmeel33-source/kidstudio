@@ -5,6 +5,8 @@ import LoginPage from '@/features/auth/LoginPage'
 import DashboardPage from '@/features/dashboard/DashboardPage'
 import FabricsPage from '@/features/fabrics/FabricsPage'
 import LogosPage from '@/features/logos/LogosPage'
+import StandardsPage from '@/features/logos/standards/StandardsPage'
+import DesignsPage from '@/features/designs/DesignsPage'
 import TechPackPage from '@/features/techpack/TechPackPage'
 import WelcomePage from '@/features/dashboard/WelcomePage'
 import AboutPage from '@/features/about/AboutPage'
@@ -22,11 +24,13 @@ export const router = createBrowserRouter([
       { path: '/',          element: <DashboardPage /> },
       { path: '/fabrics',   element: <FabricsPage /> },
       { path: '/logos',     element: <LogosPage /> },
+      { path: '/designs',   element: <DesignsPage /> },
       {
-        path: '/designs',
+        path: '/designs/:id', // "new" or a saved design
         // the 3D viewer is large, so it is only downloaded when this page opens
-        lazy: async () => ({ Component: (await import('@/features/designs/DesignsPage')).default }),
+        lazy: async () => ({ Component: (await import('@/features/designs/StudioPage')).default }),
       },
+      { path: '/standards', element: <StandardsPage /> },
       { path: '/techpack',  element: <TechPackPage /> },
       { path: '/about',     element: <AboutPage /> },
     ],

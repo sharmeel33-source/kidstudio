@@ -1,0 +1,416 @@
+/** The design studio: build a shirt, place logos on it, save it. */
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom'
+import { ArrowLeft, Plus, Save, Shirt } from 'lucide-react'
+import { toast } from 'sonner'
+import EmptyState from '@/components/EmptyState'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { useAuth } from '@/app/AuthProvider'
+import { cn } from '@/lib/utils'
+import { dbErrorMessage } from '@/lib/dbErrors'
+import { surfaceAt } from '@/features/garments/surface'
+import { DEFAULT_SELECTION, type ShirtSelection } from '@/features/garments/boys-shirt/config'
+import { POSITION_LABELS, startingPlace, type Area, type Position } from '@/features/garments/boys-shirt/placement'
+import { useFabrics } from '@/features/fabrics/useFabrics'
+import { useLogos } from '@/features/logos/useLogos'
+import { getLogoArt, useLogoArt, type LogoArt } from '@/features/logos/logoArt'
+import { useReferences } from '@/features/logos/standards/useStandards'
+import ShirtViewer from '@/features/viewer3d/ShirtViewer'
+import ViewerErrorBoundary from '@/features/viewer3d/ViewerErrorBoundary'
+import { useShirtMeshes } from '@/features/viewer3d/useShirtMeshes'
+import type { ViewFocus } from '@/features/viewer3d/ShirtScene'
+import type { CaptureFn } from '@/features/viewer3d/ThumbnailCapture'
+import type { ViewerLogo } from '@/features/viewer3d/LogoLayer'
+import type { LogoWithUrl } from '@/types/database'
+import { loadDesign, saveDesign, type DesignInput } from './designStore'
+import { fit, offsets, type Box } from './placement/measure'
+import { MAX_WIDTH_MM, MIN_WIDTH_MM, type DesignRow, type Placement } from './placement/schema'
+import ShirtTab from './studio/ShirtTab'
+import PlacementEditor from './studio/PlacementEditor'
+import LogoPickerDialog from './studio/LogoPickerDialog'
+
+interface Draft {
+  name: string
+  /** undefined = new design, nothing chosen yet */
+  fabricId: string | null | undefined
+  shirt: ShirtSelection
+  placements: Placement[]
+}
+
+const NEW_DRAFT: Draft = { name: '', fabricId: undefined, shirt: DEFAULT_SELECTION, placements: [] }
+
+const toDraft = (row: DesignRow): Draft => ({
+  name: row.name,
+  fabricId: row.fabric_id,
+  shirt: { sleeve: row.sleeve, collar: row.collar },
+  placements: row.placements,
+})
+
+const Skeleton = () => <div className="h-[60vh] animate-pulse rounded-2xl bg-surface-muted" />
+
+export default function StudioPage() {
+  const { id } = useParams()
+  // The studio stays open when a new design gets its id on first save,
+  // so only the id it was opened with decides what to load.
+  const [openedId] = useState(id === 'new' ? null : id!)
+  const [initial, setInitial] = useState<Draft | null>(openedId ? null : NEW_DRAFT)
+  const [failure, setFailure] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!openedId) return
+    let cancelled = false
+    loadDesign(openedId).then(
+      row => {
+        if (cancelled) return
+        if (row) setInitial(toDraft(row))
+        else setFailure('This design no longer exists.')
+      },
+      err => { if (!cancelled) setFailure(dbErrorMessage(err, 'Could not open this design.')) },
+    )
+    return () => { cancelled = true }
+  }, [openedId])
+
+  if (failure) {
+    return (
+      <EmptyState
+        icon={Shirt}
+        title="Could not open the design"
+        description={failure}
+        action={<Button asChild><Link to="/designs">Back to My Designs</Link></Button>}
+      />
+    )
+  }
+  if (!initial) return <Skeleton />
+
+  return (
+    <div className="relative min-h-[60vh]">
+      <ViewerErrorBoundary>
+        <Suspense fallback={<Skeleton />}>
+          <Studio initialId={openedId} initial={initial} />
+        </Suspense>
+      </ViewerErrorBoundary>
+    </div>
+  )
+}
+
+function Studio({ initialId, initial }: { initialId: string | null; initial: Draft }) {
+  const { user } = useAuth()
+  const navigate = useNavigate()
+  const { fabrics, loading: fabricsLoading } = useFabrics()
+  const { logos, loading: logosLoading } = useLogos()
+  const { references } = useReferences()
+
+  const [designId, setDesignId] = useState(initialId)
+  const [draft, setDraft] = useState(initial)
+  const [saved, setSaved] = useState(() => JSON.stringify(initial))
+  const [saving, setSaving] = useState(false)
+  const [tab, setTab] = useState<'shirt' | 'logos'>('shirt')
+  const [selectedId, setSelectedId] = useState<string | null>(initial.placements[0]?.id ?? null)
+  const [picking, setPicking] = useState(false)
+  const [focus, setFocus] = useState<ViewFocus | null>(null)
+  const captureRef = useRef<CaptureFn | null>(null)
+
+  const { frames } = useShirtMeshes(draft.shirt.sleeve)
+  const art = useLogoArt(logos, draft.placements.map(p => p.logo_id))
+
+  const fabricId = draft.fabricId === undefined ? fabrics[0]?.id ?? null : draft.fabricId
+  const fabric = fabrics.find(f => f.id === fabricId) ?? null
+  const selected = draft.placements.find(p => p.id === selectedId) ?? null
+  const selectedArt = selected ? art.get(selected.logo_id) : undefined
+  const selectedInLibrary = !!selected && logos.some(l => l.id === selected.logo_id)
+
+  const dirty = JSON.stringify(draft) !== saved
+  const dirtyRef = useRef(dirty)
+  useEffect(() => { dirtyRef.current = dirty }, [dirty])
+
+  const blocker = useBlocker(({ currentLocation, nextLocation }) =>
+    dirtyRef.current && currentLocation.pathname !== nextLocation.pathname)
+
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
+
+  const aspectOf = (p: Placement) => {
+    const loaded = art.get(p.logo_id)
+    return loaded && loaded !== 'error' ? loaded.aspect : p.aspect
+  }
+  const boxOf = (p: Placement): Box => ({
+    x_mm: p.x_mm,
+    y_mm: p.y_mm,
+    width_mm: p.width_mm,
+    height_mm: p.width_mm / aspectOf(p),
+    rotation_deg: p.rotation_deg,
+  })
+
+  const viewerLogos = useMemo<ViewerLogo[]>(
+    () => draft.placements.flatMap(p => {
+      const loaded = art.get(p.logo_id)
+      // a logo removed from the library is no longer drawn
+      if (!loaded || loaded === 'error' || !logos.some(l => l.id === p.logo_id)) return []
+      const box = {
+        x_mm: p.x_mm, y_mm: p.y_mm, rotation_deg: p.rotation_deg,
+        width_mm: p.width_mm, height_mm: p.width_mm / loaded.aspect,
+      }
+      return [{ id: p.id, area: p.area, box, art: loaded }]
+    }),
+    [draft.placements, art, logos],
+  )
+
+  const patch = (id: string, changes: Partial<Placement>) =>
+    setDraft(d => ({ ...d, placements: d.placements.map(p => (p.id === id ? { ...p, ...changes } : p)) }))
+
+  /** Turns the shirt so the given spot faces the viewer. */
+  function lookAt(area: Area, x: number, y: number) {
+    const [nx, , nz] = surfaceAt(frames[area].pieces[0], x, y).normal
+    const facing = area === 'front' ? { x: x / 400, z: 1 }
+      : area === 'back' ? { x: 0, z: -1 }
+        : { x: nx, z: nz }
+    setFocus(f => ({ ...facing, key: (f?.key ?? 0) + 1 }))
+  }
+
+  function choosePosition(placement: Placement, position: Position) {
+    if (position === 'custom') { patch(placement.id, { position }); return }
+    const place = startingPlace(position, frames)
+    patch(placement.id, { position, area: place.area, x_mm: place.x, y_mm: place.y })
+    lookAt(place.area, place.x, place.y)
+  }
+
+  function select(id: string) {
+    setSelectedId(id)
+    setTab('logos')
+  }
+
+  async function addLogo(logo: LogoWithUrl) {
+    setPicking(false)
+    let loaded: LogoArt
+    try {
+      loaded = await getLogoArt(logo)
+    } catch {
+      toast.error('Could not open this logo. Please try again.')
+      return
+    }
+    const order = ['left_chest', 'back_yoke', 'right_chest', 'left_sleeve', 'right_sleeve', 'centre_chest'] as const
+    const position = order.find(o => !draft.placements.some(p => p.position === o)) ?? 'left_chest'
+    const place = startingPlace(position, frames)
+    // the starting size is the logo's longest side
+    const width = Math.round(loaded.aspect >= 1 ? place.sizeMm : place.sizeMm * loaded.aspect)
+    const placement: Placement = {
+      id: crypto.randomUUID(),
+      logo_id: logo.id,
+      position,
+      area: place.area,
+      x_mm: place.x,
+      y_mm: place.y,
+      width_mm: Math.min(MAX_WIDTH_MM, Math.max(MIN_WIDTH_MM, width)),
+      aspect: loaded.aspect,
+      rotation_deg: 0,
+      method: null,
+      model_version: 1,
+    }
+    setDraft(d => ({ ...d, placements: [...d.placements, placement] }))
+    setSelectedId(placement.id)
+    lookAt(place.area, place.x, place.y)
+  }
+
+  function remove(id: string) {
+    const rest = draft.placements.filter(p => p.id !== id)
+    setDraft(d => ({ ...d, placements: rest }))
+    setSelectedId(rest[0]?.id ?? null)
+  }
+
+  async function save() {
+    if (!user) return
+    setSaving(true)
+    const next: Draft = {
+      ...draft,
+      name: draft.name.trim() || 'Untitled design',
+      fabricId,
+      placements: draft.placements.map(p => ({ ...p, aspect: aspectOf(p) })),
+    }
+    try {
+      const input: DesignInput = {
+        name: next.name,
+        fabric_id: fabricId,
+        sleeve: next.shirt.sleeve,
+        collar: next.shirt.collar,
+        placements: next.placements,
+        thumbnail: captureRef.current?.() ?? null,
+      }
+      const row = await saveDesign(user.id, designId, input)
+      // keep anything edited while the save was on its way
+      setDraft(current => (current === draft ? next : current))
+      setSaved(JSON.stringify(next))
+      toast.success('Design saved.')
+      if (!designId) {
+        setDesignId(row.id)
+        dirtyRef.current = false
+        navigate(`/designs/${row.id}`, { replace: true })
+      }
+    } catch (err) {
+      toast.error(dbErrorMessage(err, 'Could not save the design.'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="-mx-4 -mt-8 flex flex-col gap-3 sm:-mx-8">
+      <div className="flex items-center gap-2 px-4 pt-3 sm:px-8">
+        <Link
+          to="/designs"
+          aria-label="Back to My Designs"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-surface"
+        >
+          <ArrowLeft size={18} />
+        </Link>
+        <input
+          value={draft.name}
+          onChange={e => setDraft(d => ({ ...d, name: e.target.value }))}
+          placeholder="Name this design"
+          aria-label="Design name"
+          maxLength={120}
+          className="h-11 min-w-0 flex-1 rounded-xl border border-transparent bg-transparent px-3 font-heading text-lg font-semibold text-text outline-none hover:border-border focus:border-accent"
+        />
+        <Button type="button" onClick={save} disabled={saving || fabricsLoading || (!dirty && designId !== null)}>
+          <Save size={16} /> {saving ? 'Saving…' : dirty || !designId ? 'Save' : 'Saved'}
+        </Button>
+      </div>
+
+      <div className="flex flex-col gap-4 lg:flex-row">
+        {/* on phones the shirt stays in view while the controls scroll under it */}
+        <div className="sticky top-0 z-20 bg-background lg:static lg:min-w-0 lg:flex-1">
+          <ShirtViewer
+            fabric={fabric}
+            selection={draft.shirt}
+            focus={focus}
+            captureRef={captureRef}
+            logos={{
+              items: viewerLogos,
+              selectedId: tab === 'logos' ? selectedId : null,
+              onSelect: select,
+              onMove: (id, area, x, y) => patch(id, { area, x_mm: x, y_mm: y, position: 'custom' }),
+            }}
+            className="h-[46dvh] w-full rounded-none lg:h-[calc(100dvh-6rem)] lg:rounded-r-2xl"
+          />
+        </div>
+
+        <div className="flex flex-col gap-4 px-4 pb-6 sm:px-8 lg:h-[calc(100dvh-6rem)] lg:w-80 lg:shrink-0 lg:overflow-y-auto lg:px-0 lg:pr-4">
+          <div className="flex shrink-0 gap-1 rounded-full bg-surface-muted p-1" role="tablist">
+            {(['shirt', 'logos'] as const).map(t => (
+              <button
+                key={t}
+                type="button"
+                role="tab"
+                aria-selected={tab === t}
+                onClick={() => setTab(t)}
+                className={cn(
+                  'min-h-[44px] flex-1 rounded-full text-sm font-medium transition-colors',
+                  tab === t ? 'bg-surface text-text shadow-sm' : 'text-text-muted',
+                )}
+              >
+                {t === 'shirt' ? 'Shirt' : `Logos${draft.placements.length ? ` (${draft.placements.length})` : ''}`}
+              </button>
+            ))}
+          </div>
+
+          {tab === 'shirt' ? (
+            <ShirtTab
+              shirt={draft.shirt}
+              onShirt={shirt => setDraft(d => ({ ...d, shirt }))}
+              fabrics={fabrics}
+              fabricsLoading={fabricsLoading}
+              fabricId={fabricId}
+              onFabric={next => setDraft(d => ({ ...d, fabricId: next }))}
+            />
+          ) : (
+            <div className="flex flex-col gap-4">
+              <div className="flex flex-wrap gap-2">
+                {draft.placements.map(p => {
+                  const logo = logos.find(l => l.id === p.logo_id)
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      aria-pressed={p.id === selectedId}
+                      onClick={() => { setSelectedId(p.id); lookAt(p.area, p.x_mm, p.y_mm) }}
+                      className={cn(
+                        'flex min-h-[44px] items-center gap-2 rounded-xl border px-2 py-1 text-left',
+                        p.id === selectedId ? 'border-accent bg-accent-soft' : 'border-border bg-surface',
+                      )}
+                    >
+                      {logo && (
+                        <img src={logo.processedUrl ?? logo.originalUrl ?? ''} alt="" className="h-8 w-8 object-contain" />
+                      )}
+                      <span className="text-xs">
+                        <span className="block font-semibold">
+                          {logo?.name ?? (logosLoading ? 'Loading…' : 'Deleted logo')}
+                        </span>
+                        <span className="block text-text-muted">{POSITION_LABELS[p.position]}</span>
+                      </span>
+                    </button>
+                  )
+                })}
+                <Button variant="outline" type="button" onClick={() => setPicking(true)}>
+                  <Plus size={16} /> Add logo
+                </Button>
+              </div>
+
+              {!selected && <p className="text-sm text-text-muted">Add a logo to place it on the shirt.</p>}
+
+              {selected && !logosLoading && !selectedInLibrary && (
+                <div className="flex flex-col gap-3 rounded-xl bg-accent-soft p-4 text-sm">
+                  This logo is not in your library (deleted, or it could not be loaded), so it cannot be shown.
+                  <Button variant="outline" type="button" onClick={() => remove(selected.id)}>Remove it</Button>
+                </div>
+              )}
+
+              {selected && selectedArt === 'error' && (
+                <p className="rounded-xl bg-accent-soft p-4 text-sm">
+                  The logo picture could not be loaded. Check your connection and reopen the design.
+                </p>
+              )}
+
+              {selected && selectedInLibrary && selectedArt !== 'error' && (
+                <PlacementEditor
+                  placement={selected}
+                  heightMm={boxOf(selected).height_mm}
+                  offsets={offsets(frames[selected.area], boxOf(selected), references)}
+                  fit={fit(frames[selected.area], boxOf(selected))}
+                  hasBackground={!!selectedArt && selectedArt.opaque}
+                  onPosition={position => choosePosition(selected, position)}
+                  onChange={changes => patch(selected.id, changes)}
+                  onRemove={() => remove(selected.id)}
+                />
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <LogoPickerDialog
+        open={picking}
+        logos={logos}
+        loading={logosLoading}
+        onClose={() => setPicking(false)}
+        onPick={addLogo}
+      />
+
+      <Dialog open={blocker.state === 'blocked'} onOpenChange={o => { if (!o) blocker.reset?.() }}>
+        <DialogContent className="w-[calc(100%-2rem)] sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Leave without saving?</DialogTitle>
+            <DialogDescription>Your latest changes to this design will be lost.</DialogDescription>
+          </DialogHeader>
+          <div className="flex gap-3">
+            <Button variant="outline" type="button" onClick={() => blocker.reset?.()}>Keep editing</Button>
+            <Button type="button" className="flex-1" onClick={() => blocker.proceed?.()}>Leave</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
