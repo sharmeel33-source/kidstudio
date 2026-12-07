@@ -14,6 +14,7 @@ import type { ShirtSelection } from '@/features/garments/boys-shirt/config'
 interface Props {
   fabric: FabricWithUrl | null
   selection: ShirtSelection
+  buttonColour?: string | null
   className?: string
   logos?: LogoControls
   focus?: ViewFocus | null
@@ -22,7 +23,7 @@ interface Props {
   onFullView?: () => void
 }
 
-export default function ShirtViewer({ fabric, selection, className = '', logos, focus, captureRef, onFullView }: Props) {
+export default function ShirtViewer({ fabric, selection, buttonColour = null, className = '', logos, focus, captureRef, onFullView }: Props) {
   const [activePreset, setActivePreset] = useState<PresetName | null>(DEFAULT_PRESET)
 
   // turning to a logo leaves the fixed views, so their buttons un-highlight
@@ -83,6 +84,7 @@ export default function ShirtViewer({ fabric, selection, className = '', logos, 
             <ShirtScene
               texture={texture}
               selection={selection}
+              buttonColour={buttonColour}
               activePreset={activePreset}
               autoRotate={activePreset === 'auto'}
               focus={focus}

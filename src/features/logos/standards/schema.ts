@@ -56,6 +56,12 @@ export const standardFormSchema = z.object({
 
 export type StandardForm = z.input<typeof standardFormSchema>
 
+/** The sizes that have standards, in natural order. */
+export function sizeLabels(standards: Standard[]): string[] {
+  return [...new Set(standards.map(s => s.size_label))]
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+}
+
 /** Names of the values still missing from a standard. */
 export function missingValues(standard: Standard): string[] {
   return [

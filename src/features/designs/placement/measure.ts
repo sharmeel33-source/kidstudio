@@ -128,6 +128,36 @@ export function offsets(frame: AreaFrame, box: Box, refs: References): Offsets {
   }
 }
 
+/**
+ * The reverse of `offsets`: where a standard's distances put the middle of the
+ * logo. Null when the standard does not give both distances.
+ */
+export function placeFromStandard(
+  frame: AreaFrame,
+  position: string,
+  standard: { down_cm: number | null; across_cm: number | null; down_from: DownReference; across_from: AcrossReference },
+  box: Box,
+): { x: number; y: number } | null {
+  if (standard.down_cm === null || standard.across_cm === null) return null
+  const sleeve = frame.area === 'sleeve_left' || frame.area === 'sleeve_right'
+  // front: the wearer's left is positive x; sleeves: measured towards the front
+  const side = sleeve ? frame.frontSign : position === 'right_chest' ? -1 : 1
+  const across = standard.across_cm * 10
+  const useNeck = !sleeve && standard.down_from === 'neck_seam' && frame.neckCentreY !== null
+  const half = halfExtent(box).y
+  const yFrom = (x: number) => (useNeck ? frame.neckCentreY! : frame.highPointY(x)) + standard.down_cm! * 10 + half
+
+  if (!sleeve && standard.across_from === 'side_edge') {
+    const y = yFrom(side)
+    const crossings = frame.pieces.flatMap(p => edgeCrossings(p, y))
+    if (!crossings.length) return null
+    const edge = side > 0 ? Math.max(...crossings) : Math.min(...crossings)
+    return { x: edge - side * across, y }
+  }
+  const x = across * side || 0
+  return { x, y: yFrom(x) }
+}
+
 export interface Fit {
   /** part of the logo is not on the cloth of this area */
   offPanel: boolean

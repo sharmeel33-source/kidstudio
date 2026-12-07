@@ -34,6 +34,10 @@ import {
 import ShirtTab from './studio/ShirtTab'
 import PlacementEditor from './studio/PlacementEditor'
 import LogoPickerDialog from './studio/LogoPickerDialog'
+import AdviceTab from '@/features/advisor/AdviceTab'
+import LogoAdvisor from '@/features/advisor/LogoAdvisor'
+import type { OptionChanges } from '@/features/advisor/options'
+import { recolour } from '@/features/logos/recolour'
 
 interface Draft {
   name: string
@@ -41,15 +45,18 @@ interface Draft {
   fabricId: string | null | undefined
   shirt: ShirtSelection
   placements: Placement[]
+  /** null = the model's own buttons */
+  buttonColour: string | null
 }
 
-const NEW_DRAFT: Draft = { name: '', fabricId: undefined, shirt: DEFAULT_SELECTION, placements: [] }
+const NEW_DRAFT: Draft = { name: '', fabricId: undefined, shirt: DEFAULT_SELECTION, placements: [], buttonColour: null }
 
 const toDraft = (row: DesignRow): Draft => ({
   name: row.name,
   fabricId: row.fabric_id,
   shirt: { sleeve: row.sleeve, collar: row.collar },
   placements: row.placements,
+  buttonColour: row.button_colour,
 })
 
 const Skeleton = () => <div className="h-[60vh] animate-pulse rounded-2xl bg-surface-muted" />
@@ -110,12 +117,14 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
   const [draft, setDraft] = useState(initial)
   const [saved, setSaved] = useState(() => JSON.stringify(initial))
   const [saving, setSaving] = useState(false)
-  const [tab, setTab] = useState<'shirt' | 'logos'>('shirt')
+  const [tab, setTab] = useState<'shirt' | 'logos' | 'advice'>('shirt')
   const [selectedId, setSelectedId] = useState<string | null>(initial.placements[0]?.id ?? null)
   const [picking, setPicking] = useState(false)
   const [focus, setFocus] = useState<ViewFocus | null>(null)
   const captureRef = useRef<CaptureFn | null>(null)
   const [closeUp, setCloseUp] = useState(false)
+  /** an advisor option shown on the shirt but not applied */
+  const [preview, setPreview] = useState<{ placementId: string; id: string; changes: OptionChanges } | null>(null)
 
   const { frames } = useShirtMeshes(draft.shirt.sleeve)
   const art = useLogoArt(logos, draft.placements.map(p => p.logo_id))
@@ -123,7 +132,15 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
   const fabricId = draft.fabricId === undefined ? fabrics[0]?.id ?? null : draft.fabricId
   const fabric = fabrics.find(f => f.id === fabricId) ?? null
   const selected = draft.placements.find(p => p.id === selectedId) ?? null
-  const selectedArt = selected ? art.get(selected.logo_id) : undefined
+  /** the logo as it will be made, with any colour changes */
+  const artOf = (p: Placement) => {
+    const loaded = art.get(p.logo_id)
+    return loaded && loaded !== 'error' ? recolour(loaded, p.colour_swaps) : loaded
+  }
+  const selectedArt = selected ? artOf(selected) : undefined
+  const originalArt = selected ? art.get(selected.logo_id) : undefined
+  // leaving the Logos tab or picking another logo ends the preview
+  const showing = tab === 'logos' && preview?.placementId === selectedId ? preview : null
   const selectedInLibrary = !!selected && logos.some(l => l.id === selected.logo_id)
 
   const dirty = JSON.stringify(draft) !== saved
@@ -161,8 +178,10 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
   }
 
   const viewerLogos = useMemo<ViewerLogo[]>(
-    () => draft.placements.flatMap(p => {
-      const loaded = art.get(p.logo_id)
+    () => draft.placements.flatMap(placed => {
+      const p = showing?.placementId === placed.id ? { ...placed, ...showing.changes } : placed
+      const original = art.get(p.logo_id)
+      const loaded = original && original !== 'error' ? recolour(original, p.colour_swaps) : original
       // a logo removed from the library is no longer drawn
       if (!loaded || loaded === 'error' || !logos.some(l => l.id === p.logo_id)) return []
       const box = {
@@ -175,7 +194,7 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
         method: p.method, colourCount: p.colour_count, patch: p.patch,
       }]
     }),
-    [draft.placements, art, logos],
+    [draft.placements, art, logos, showing],
   )
 
   const fineDetail = useFineDetail(
@@ -251,6 +270,7 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
       aspect: loaded.aspect,
       rotation_deg: 0,
       method: null,
+      colour_swaps: [],
       colour_count: DEFAULT_COLOURS,
       patch: DEFAULT_PATCH,
       model_version: 1,
@@ -287,6 +307,7 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
         sleeve: next.shirt.sleeve,
         collar: next.shirt.collar,
         placements: next.placements,
+        button_colour: next.buttonColour,
         thumbnail: captureRef.current?.() ?? null,
       }
       const row = await saveDesign(user.id, designId, input)
@@ -324,8 +345,8 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
           maxLength={120}
           className="h-11 min-w-0 flex-1 rounded-xl border border-transparent bg-transparent px-3 font-heading text-lg font-semibold text-text outline-none hover:border-border focus:border-accent"
         />
-        <Button type="button" onClick={save} disabled={saving || fabricsLoading || (!dirty && designId !== null)}>
-          <Save size={16} /> {saving ? 'Saving…' : dirty || !designId ? 'Save' : 'Saved'}
+        <Button type="button" onClick={save} disabled={saving || fabricsLoading || !!showing || (!dirty && designId !== null)}>
+          <Save size={16} /> {saving ? 'Saving…' : showing ? 'Previewing' : dirty || !designId ? 'Save' : 'Saved'}
         </Button>
       </div>
 
@@ -336,16 +357,25 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
             onFullView={() => setCloseUp(false)}
             fabric={fabric}
             selection={draft.shirt}
+            buttonColour={draft.buttonColour}
             focus={focus}
             captureRef={captureRef}
             logos={{
               items: viewerLogos,
               selectedId: tab === 'logos' ? selectedId : null,
               onSelect: select,
-              onMove: (id, area, x, y) => patch(id, { area, x_mm: x, y_mm: y, position: 'custom' }),
+              onMove: (id, area, x, y) => {
+                setPreview(null)
+                patch(id, { area, x_mm: x, y_mm: y, position: 'custom' })
+              },
             }}
             className="h-[46dvh] w-full rounded-none lg:h-[calc(100dvh-6rem)] lg:rounded-r-2xl"
           />
+          {showing && (
+            <p className="pointer-events-none absolute left-3 top-14 z-10 rounded-full bg-accent-soft px-3 py-1.5 text-xs font-semibold text-text">
+              Preview — not applied
+            </p>
+          )}
           {selected && selectedInLibrary && (
             <button
               type="button"
@@ -360,7 +390,7 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
 
         <div className="flex flex-col gap-4 px-4 pb-6 sm:px-8 lg:h-[calc(100dvh-6rem)] lg:w-80 lg:shrink-0 lg:overflow-y-auto lg:px-0 lg:pr-4">
           <div className="flex shrink-0 gap-1 rounded-full bg-surface-muted p-1" role="tablist">
-            {(['shirt', 'logos'] as const).map(t => (
+            {(['shirt', 'logos', 'advice'] as const).map(t => (
               <button
                 key={t}
                 type="button"
@@ -372,7 +402,8 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
                   tab === t ? 'bg-surface text-text shadow-sm' : 'text-text-muted',
                 )}
               >
-                {t === 'shirt' ? 'Shirt' : `Logos${draft.placements.length ? ` (${draft.placements.length})` : ''}`}
+                {t === 'shirt' ? 'Shirt' : t === 'advice' ? 'Advice'
+                  : `Logos${draft.placements.length ? ` (${draft.placements.length})` : ''}`}
               </button>
             ))}
           </div>
@@ -385,6 +416,21 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
               fabricsLoading={fabricsLoading}
               fabricId={fabricId}
               onFabric={next => setDraft(d => ({ ...d, fabricId: next }))}
+            />
+          ) : tab === 'advice' ? (
+            <AdviceTab
+              designName={draft.name}
+              fabric={fabric}
+              placements={draft.placements}
+              logos={logos}
+              artOf={artOf}
+              frames={frames}
+              outerOf={outerOf}
+              buttonColour={draft.buttonColour}
+              onButtonColour={buttonColour => setDraft(d => ({ ...d, buttonColour }))}
+              onWidth={(placementId, width_mm) => patch(placementId, {
+                width_mm: Math.min(MAX_WIDTH_MM, Math.max(MIN_WIDTH_MM, width_mm)),
+              })}
             />
           ) : (
             <div className="flex flex-col gap-4">
@@ -435,6 +481,31 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
                 <p className="rounded-xl bg-accent-soft p-4 text-sm">
                   The logo picture could not be loaded. Check your connection and reopen the design.
                 </p>
+              )}
+
+              {selected && selectedInLibrary && originalArt && originalArt !== 'error' && (
+                <LogoAdvisor
+                  key={selected.id}
+                  placement={selected}
+                  logo={logos.find(l => l.id === selected.logo_id)!}
+                  art={originalArt}
+                  fabric={fabric}
+                  shirt={draft.shirt}
+                  frames={frames}
+                  previewId={showing?.id ?? null}
+                  onPreview={option => {
+                    setPreview(option && { placementId: selected.id, ...option })
+                    if (!option) return
+                    const { area, x_mm, y_mm } = option.changes
+                    setCloseUp(false)
+                    lookAt(area, x_mm, y_mm)
+                  }}
+                  onApply={changes => {
+                    setPreview(null)
+                    patch(selected.id, changes)
+                    lookAt(changes.area, changes.x_mm, changes.y_mm)
+                  }}
+                />
               )}
 
               {selected && selectedInLibrary && selectedArt !== 'error' && (
