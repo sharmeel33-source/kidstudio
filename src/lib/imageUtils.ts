@@ -1,35 +1,3 @@
-import type { PixelCrop } from 'react-image-crop'
-
-/** Crop an HTMLImageElement to a Blob using an offscreen canvas. */
-export function cropToBlob(image: HTMLImageElement, crop: PixelCrop): Promise<Blob> {
-  const canvas = document.createElement('canvas')
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return Promise.reject(new Error('No 2d canvas context'))
-
-  const scaleX = image.naturalWidth / image.width
-  const scaleY = image.naturalHeight / image.height
-
-  canvas.width = Math.round(crop.width * scaleX)
-  canvas.height = Math.round(crop.height * scaleY)
-
-  ctx.drawImage(
-    image,
-    Math.round(crop.x * scaleX),
-    Math.round(crop.y * scaleY),
-    Math.round(crop.width * scaleX),
-    Math.round(crop.height * scaleY),
-    0, 0,
-    canvas.width, canvas.height,
-  )
-
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(blob => {
-      if (blob) resolve(blob)
-      else reject(new Error('cropToBlob: canvas returned null'))
-    }, 'image/jpeg', 0.92)
-  })
-}
-
 export interface BgColor { r: number; g: number; b: number }
 
 /**

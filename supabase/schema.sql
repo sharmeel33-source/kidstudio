@@ -185,3 +185,35 @@ create policy "Users can manage own designs"
   on public.designs for all
   using  (auth.uid() = user_id)
   with check (auth.uid() = user_id);
+
+
+-- ══════════════════════════════════════════════════════════════════════════════
+-- FABRIC PROCESSING — Run only the section below if the sections above are
+-- already applied. Safe to run more than once.
+-- ══════════════════════════════════════════════════════════════════════════════
+
+
+-- ── 8. fabrics: pattern, real size, re-editing and supplier details ─────────
+alter table public.fabrics
+  add column if not exists original_path  text,
+  add column if not exists edit_settings  jsonb,
+  add column if not exists is_plain       boolean not null default false,
+  add column if not exists repeats_x      integer,
+  add column if not exists repeats_y      integer,
+  add column if not exists crop_width_cm  numeric(7,2),
+  add column if not exists crop_height_cm numeric(7,2),
+  add column if not exists label_path     text,
+  add column if not exists sort_ref_no    text,
+  add column if not exists fabric_width   text,
+  add column if not exists gsm            text,
+  add column if not exists yarn_count     text,
+  add column if not exists composition    text,
+  add column if not exists supplier       text;
+
+grant select, insert, update, delete
+  on public.fabrics to authenticated;
+
+alter table public.fabrics enable row level security;
+
+-- Original and label photos live in the private "fabrics" bucket under
+-- {user_id}/..., so the storage policies in section 5 already protect them.

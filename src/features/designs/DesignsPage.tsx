@@ -3,6 +3,7 @@ import { CheckCircle2 } from 'lucide-react'
 import ShirtViewer from '@/features/viewer3d/ShirtViewer'
 import { useFabrics } from '@/features/fabrics/useFabrics'
 import type { FabricWithUrl } from '@/types/database'
+import { describeScale } from '@/features/fabrics/describeScale'
 import {
   COLLAR_OPTIONS, DEFAULT_SELECTION, SLEEVE_OPTIONS, type ShirtSelection,
 } from '@/features/garments/boys-shirt/config'
@@ -168,9 +169,7 @@ function FabricChip({
           {fabric.name}
         </p>
         <p className="text-xs truncate" style={{ color: 'var(--color-text-muted)' }}>
-          {fabric.repeat_width_cm && fabric.repeat_height_cm
-            ? `${fabric.repeat_width_cm} × ${fabric.repeat_height_cm} cm`
-            : 'No repeat set'}
+          {describeScale(fabric)}
         </p>
       </div>
 

@@ -3,6 +3,8 @@ import { toast } from 'sonner'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/app/AuthProvider'
 import type { Fabric, FabricWithUrl } from '@/types/database'
+import { fabricRowSchema } from './schema'
+import { removeFabric } from './fabricStore'
 
 export function useFabrics() {
   const { user } = useAuth()
@@ -21,7 +23,12 @@ export function useFabrics() {
 
       if (error) throw error
 
-      const rows = (data ?? []) as Fabric[]
+      const rows: Fabric[] = []
+      for (const record of data ?? []) {
+        const parsed = fabricRowSchema.safeParse(record)
+        if (parsed.success) rows.push(parsed.data)
+        else toast.error('One fabric record could not be read.')
+      }
       const withUrls = await Promise.all(
         rows.map(async fabric => {
           const { data: urlData } = await supabase.storage
@@ -40,11 +47,10 @@ export function useFabrics() {
 
   useEffect(() => { fetchFabrics() }, [fetchFabrics])
 
-  async function deleteFabric(id: string, storagePath: string) {
+  async function deleteFabric(fabric: Fabric) {
     try {
-      await supabase.storage.from('fabrics').remove([storagePath])
-      await supabase.from('fabrics').delete().eq('id', id)
-      setFabrics(prev => prev.filter(f => f.id !== id))
+      await removeFabric(fabric)
+      setFabrics(prev => prev.filter(f => f.id !== fabric.id))
       toast.success('Fabric deleted.')
     } catch {
       toast.error('Could not delete fabric.')

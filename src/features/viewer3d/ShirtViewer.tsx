@@ -4,7 +4,8 @@ import { Loader2 } from 'lucide-react'
 import ShirtScene from './ShirtScene'
 import ViewerOverlay from './ViewerOverlay'
 import ViewerErrorBoundary from './ViewerErrorBoundary'
-import { useShirtTexture, EXAMPLE_REPEAT_CM } from './useShirtTexture'
+import { useShirtTexture } from './useShirtTexture'
+import { EXAMPLE_PLAIN_CM, tileSizeCm } from '@/features/fabrics/processing/scale'
 import { DEFAULT_PRESET, type PresetName } from './cameraPresets'
 import type { FabricWithUrl } from '@/types/database'
 import type { ShirtSelection } from '@/features/garments/boys-shirt/config'
@@ -18,10 +19,11 @@ interface Props {
 export default function ShirtViewer({ fabric, selection, className = '' }: Props) {
   const [activePreset, setActivePreset] = useState<PresetName>(DEFAULT_PRESET)
 
+  const tile = fabric ? tileSizeCm(fabric) : null
   const { texture, loading: textureLoading } = useShirtTexture(
     fabric?.imageUrl ?? null,
-    fabric?.repeat_width_cm ?? null,
-    fabric?.repeat_height_cm ?? null,
+    tile?.widthCm ?? EXAMPLE_PLAIN_CM,
+    tile?.heightCm ?? null,
   )
 
   return (
@@ -42,12 +44,12 @@ export default function ShirtViewer({ fabric, selection, className = '' }: Props
         </div>
       )}
 
-      {fabric && !(fabric.repeat_width_cm || fabric.repeat_height_cm) && (
+      {tile?.isExample && (
         <p
           className="absolute top-3 left-3 right-3 z-10 mx-auto w-fit rounded-full px-3 py-1.5 text-xs text-center"
           style={{ fontFamily: 'var(--font-sans)', backgroundColor: 'var(--color-accent-soft)', color: 'var(--color-text)' }}
         >
-          No repeat size saved. Pattern scale is an example ({EXAMPLE_REPEAT_CM} cm), not real.
+          Scale is an example only. Edit the fabric to add its real size.
         </p>
       )}
 
