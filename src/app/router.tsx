@@ -1,5 +1,7 @@
-import { createBrowserRouter } from 'react-router-dom'
+import { createBrowserRouter, Navigate } from 'react-router-dom'
 import AppShell from './AppShell'
+import ProtectedRoute from './ProtectedRoute'
+import LoginPage from '@/features/auth/LoginPage'
 import DashboardPage from '@/features/dashboard/DashboardPage'
 import FabricsPage from '@/features/fabrics/FabricsPage'
 import LogosPage from '@/features/logos/LogosPage'
@@ -8,18 +10,21 @@ import TechPackPage from '@/features/techpack/TechPackPage'
 import WelcomePage from '@/features/dashboard/WelcomePage'
 
 export const router = createBrowserRouter([
+  { path: '/welcome', element: <WelcomePage /> },
+  { path: '/login',   element: <LoginPage /> },
   {
-    path: '/welcome',
-    element: <WelcomePage />,
-  },
-  {
-    element: <AppShell />,
+    element: (
+      <ProtectedRoute>
+        <AppShell />
+      </ProtectedRoute>
+    ),
     children: [
-      { path: '/', element: <DashboardPage /> },
-      { path: '/fabrics', element: <FabricsPage /> },
-      { path: '/logos', element: <LogosPage /> },
-      { path: '/designs', element: <DesignsPage /> },
-      { path: '/techpack', element: <TechPackPage /> },
+      { path: '/',          element: <DashboardPage /> },
+      { path: '/fabrics',   element: <FabricsPage /> },
+      { path: '/logos',     element: <LogosPage /> },
+      { path: '/designs',   element: <DesignsPage /> },
+      { path: '/techpack',  element: <TechPackPage /> },
     ],
   },
+  { path: '*', element: <Navigate to="/" replace /> },
 ])

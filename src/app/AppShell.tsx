@@ -1,17 +1,27 @@
-import { NavLink, Outlet } from 'react-router-dom'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { motion } from 'framer-motion'
+import { LogOut } from 'lucide-react'
+import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
+import { useAuth } from './AuthProvider'
 import { navItems } from './navItems'
 
 /* ── Sidebar (desktop) ──────────────────────────────────────────────────── */
 function Sidebar() {
+  const { user, signOut } = useAuth()
+
+  async function handleSignOut() {
+    try {
+      await signOut()
+    } catch {
+      toast.error('Sign out failed. Please try again.')
+    }
+  }
+
   return (
     <aside
       className="hidden md:flex flex-col fixed left-0 top-0 h-full w-56 z-30 border-r"
-      style={{
-        backgroundColor: 'var(--color-surface)',
-        borderColor: 'var(--color-border)',
-      }}
+      style={{ backgroundColor: 'var(--color-surface)', borderColor: 'var(--color-border)' }}
     >
       {/* Logo */}
       <div className="px-5 py-6 border-b" style={{ borderColor: 'var(--color-border)' }}>
@@ -19,8 +29,7 @@ function Sidebar() {
           style={{ fontFamily: 'var(--font-heading)', color: 'var(--color-text)' }}
           className="text-lg font-semibold tracking-tight"
         >
-          KIDSTUDIO
-          <span style={{ color: 'var(--color-accent)' }}> AI</span>
+          KIDSTUDIO<span style={{ color: 'var(--color-accent)' }}> AI</span>
         </span>
         <p
           style={{ fontFamily: 'var(--font-sans)', color: 'var(--color-text-muted)' }}
@@ -42,12 +51,10 @@ function Sidebar() {
                 'flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors duration-150',
                 isActive
                   ? 'text-[var(--color-accent)]'
-                  : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-muted)]'
+                  : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-muted)]',
               )
             }
-            style={({ isActive }) =>
-              isActive ? { backgroundColor: 'var(--color-accent-soft)' } : {}
-            }
+            style={({ isActive }) => (isActive ? { backgroundColor: 'var(--color-accent-soft)' } : {})}
           >
             <Icon size={18} strokeWidth={1.75} />
             {label}
@@ -55,14 +62,27 @@ function Sidebar() {
         ))}
       </nav>
 
-      {/* Bottom brand tag */}
-      <div className="px-5 py-4 border-t" style={{ borderColor: 'var(--color-border)' }}>
-        <p
-          style={{ fontFamily: 'var(--font-sans)', color: 'var(--color-text-muted)' }}
-          className="text-xs"
+      {/* User + sign out */}
+      <div className="px-4 py-4 border-t flex flex-col gap-2" style={{ borderColor: 'var(--color-border)' }}>
+        {user && (
+          <p
+            className="text-xs truncate px-1"
+            style={{ fontFamily: 'var(--font-sans)', color: 'var(--color-text-muted)' }}
+          >
+            {user.email}
+          </p>
+        )}
+        <button
+          type="button"
+          onClick={handleSignOut}
+          className="flex items-center gap-2 px-3 py-2 rounded-xl text-sm transition-colors cursor-pointer w-full"
+          style={{ color: 'var(--color-text-muted)', fontFamily: 'var(--font-sans)' }}
+          onMouseEnter={e => { e.currentTarget.style.backgroundColor = 'var(--color-surface-muted)'; e.currentTarget.style.color = 'var(--color-text)' }}
+          onMouseLeave={e => { e.currentTarget.style.backgroundColor = ''; e.currentTarget.style.color = 'var(--color-text-muted)' }}
         >
-          Boys' shirts · v1.0
-        </p>
+          <LogOut size={16} strokeWidth={1.75} />
+          Sign out
+        </button>
       </div>
     </aside>
   )
@@ -72,7 +92,7 @@ function Sidebar() {
 function BottomNav() {
   return (
     <nav
-      className="md:hidden fixed bottom-0 left-0 right-0 z-30 border-t flex items-center justify-around"
+      className="md:hidden fixed bottom-0 left-0 right-0 z-30 border-t flex items-center"
       style={{
         backgroundColor: 'var(--color-surface)',
         borderColor: 'var(--color-border)',
@@ -87,10 +107,8 @@ function BottomNav() {
           end={path === '/'}
           className={({ isActive }) =>
             cn(
-              'flex flex-col items-center justify-center gap-1 min-w-[44px] min-h-[44px] px-2 py-1 rounded-xl transition-colors duration-150 flex-1',
-              isActive
-                ? 'text-[var(--color-accent)]'
-                : 'text-[var(--color-text-muted)]'
+              'flex flex-col items-center justify-center gap-1 min-h-[44px] px-2 py-1 rounded-xl transition-colors duration-150 flex-1',
+              isActive ? 'text-[var(--color-accent)]' : 'text-[var(--color-text-muted)]',
             )
           }
         >
@@ -108,21 +126,19 @@ function BottomNav() {
 
 /* ── App shell wrapper ──────────────────────────────────────────────────── */
 export default function AppShell() {
+  const location = useLocation()
+
   return (
-    <div
-      className="min-h-dvh"
-      style={{ backgroundColor: 'var(--color-background)' }}
-    >
+    <div className="min-h-dvh" style={{ backgroundColor: 'var(--color-background)' }}>
       <Sidebar />
       <BottomNav />
 
-      {/* Page content */}
       <main className="md:pl-56 pb-20 md:pb-0">
         <motion.div
           key={location.pathname}
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] }}
           className="px-4 sm:px-8 py-8 max-w-5xl mx-auto"
         >
           <Outlet />
