@@ -131,7 +131,7 @@ so new garments can be added without touching existing ones.
 - [x] Phase 1 — Design system, app shell (sidebar + mobile bottom nav), dashboard
 - [x] Phase 2 — Supabase, login, fabric upload (camera, crop, compress, scale), logo upload (background removal), libraries
 - [x] Phase 3 — 3D shirt viewer with real fabric texture at correct scale
-- [x] Phase 4 — Shirt configuration + logo placement on 3D (drag, resize, cm readout, placement standards) (awaiting my testing)
+- [x] Phase 4 — Shirt configuration + logo placement on 3D (drag, resize, cm readout, placement standards, production-method visuals)
 - [ ] Phase 5 — AI logo advisor (rules engine + Gemini via Edge Function, approve flow)
 - [ ] Phase 6 — Size chart engine (9 sizes, grading, validation, versions, cm/inch, compare)
 - [ ] Phase 7 — Technical drawings, BOM, colorways, tech pack PDF, sharing
@@ -151,7 +151,7 @@ Update the checkboxes in this file when a phase is complete.
 
 ## 9. Current state (December 2026)
 
-Next up: test Phase 4, then Phase 5. Checks: `npm run build` and `npm test`.
+Phase 4 is done and tested. Next up: Phase 5. Checks: `npm run build` and `npm test`.
 
 ### 3D shirt (modular model)
 - `public/models/boys-shirt.glb`, built by `model-source/build_shirt.py` from
@@ -188,10 +188,23 @@ Next up: test Phase 4, then Phase 5. Checks: `npm run build` and `npm test`.
   Configurable on `/standards`; the factory's real habit is not yet known. Sleeves use
   shoulder seam + sleeve centre line.
 - All studio distances are labelled "preview only — not approved".
-- Production-method looks (`logos/effects/`) are one shader plus per-logo maps. They are
-  visual previews: colours are not thread/ink codes, stitch angles are automatic.
-- Woven patch: position, warnings and distances use the patch edge; patch size is shown
-  separately from logo size. The 1 mm fine-detail limit is a rule of thumb, not the factory's.
+
+### Production-method visuals (`src/features/logos/effects/`)
+- One shader for all methods (`logoMaterial.ts`) plus maps generated from the logo and
+  cached (`maps.ts`, `analyse.ts`). No services or packages.
+  - Embroidery: raised bevel, satin stitches angled per colour area, thread sheen, shadow
+  - Screen print: matte solid inks with the weave showing through
+  - Heat transfer: glossy thin film, full colour and gradients
+  - Woven patch: raised patch with stitched border, woven texture, shadow
+- Colour limit (2-8, default 6) for embroidery, screen print and patch.
+- Patch options: shape (rectangle, rounded, circle, follow logo), background colour,
+  border colour, space around the logo (2-15 mm, default 5). Defaults are preview
+  values, not factory standards.
+- Patch position, warnings and distances use the patch edge; patch size and logo size
+  are both shown.
+- "Close-up" zooms to the selected logo.
+- Previews only: colours are not thread/ink codes, stitch angles are automatic. The 1 mm
+  embroidery fine-detail limit is a rule of thumb, not the factory's.
 
 ### Supabase
 - All SQL lives in `supabase/schema.sql`. I run it by hand in the Supabase SQL Editor.
