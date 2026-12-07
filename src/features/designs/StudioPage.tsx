@@ -199,7 +199,8 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
     // the starting size is the logo's longest side
     const width = Math.round(loaded.aspect >= 1 ? place.sizeMm : place.sizeMm * loaded.aspect)
     const placement: Placement = {
-      id: crypto.randomUUID(),
+      // not crypto.randomUUID: it is missing when a phone opens the app over plain http
+      id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
       logo_id: logo.id,
       position,
       area: place.area,
