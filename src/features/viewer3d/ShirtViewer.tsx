@@ -21,18 +21,17 @@ export default function ShirtViewer({ fabric, className = '' }: Props) {
     fabric?.repeat_height_cm ?? null,
   )
 
-  function handlePreset(p: PresetName) {
-    setActivePreset(p)
-  }
-
   return (
-    <div className={`relative rounded-2xl overflow-hidden ${className}`}
-      style={{ backgroundColor: 'var(--color-background)' }}>
-
-      {/* Loading overlay — shown while texture is loading */}
+    // Warm studio-backdrop gradient — canvas is transparent so this shows through
+    <div
+      className={`relative rounded-2xl overflow-hidden ${className}`}
+      style={{
+        background: 'radial-gradient(ellipse at 50% 22%, #f5ede0 0%, #faf7f2 55%, #e9dfd0 100%)',
+      }}
+    >
+      {/* Texture-loading overlay */}
       {textureLoading && (
-        <div className="absolute inset-0 z-10 flex items-center justify-center gap-2 rounded-2xl"
-          style={{ backgroundColor: 'rgba(250,247,242,0.80)' }}>
+        <div className="absolute inset-0 z-10 flex items-center justify-center gap-2">
           <Loader2 size={20} className="animate-spin" style={{ color: 'var(--color-accent)' }} />
           <span className="text-sm" style={{ fontFamily: 'var(--font-sans)', color: 'var(--color-text-muted)' }}>
             Loading fabric…
@@ -40,13 +39,17 @@ export default function ShirtViewer({ fabric, className = '' }: Props) {
         </div>
       )}
 
-      {/* R3F Canvas */}
+      {/* R3F Canvas — alpha:true so CSS gradient shows as background */}
       <Canvas
         shadows
-        camera={{ position: [0, 0.5, 3.2], fov: 42 }}
-        dpr={[1, 2]}           // cap at 2× to protect mid-range phones
-        gl={{ antialias: true, alpha: false }}
-        style={{ background: 'var(--color-background)' }}
+        camera={{ position: [0, 0.3, 2.8], fov: 46 }}
+        dpr={[1, 2]}
+        gl={{
+          antialias: true,
+          alpha: true,
+          powerPreference: 'default',
+        }}
+        style={{ width: '100%', height: '100%' }}
       >
         <Suspense fallback={null}>
           <ShirtScene
@@ -58,7 +61,7 @@ export default function ShirtViewer({ fabric, className = '' }: Props) {
       </Canvas>
 
       {/* Camera preset buttons */}
-      <ViewerOverlay activePreset={activePreset} onPreset={handlePreset} />
+      <ViewerOverlay activePreset={activePreset} onPreset={setActivePreset} />
     </div>
   )
 }

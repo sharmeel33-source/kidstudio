@@ -7,14 +7,11 @@ interface Props {
 }
 
 /**
- * Renders the shirt model.
- *
  * HOW TO SWAP IN A REAL GLB:
  *   1. Copy boys-shirt.glb into public/models/
- *   2. Replace <ProceduralShirt material={mat} /> below with:
- *        <GlbShirt texture={texture} />
- *   3. Implement GlbShirt using useGLTF('/models/boys-shirt.glb')
- *   No other files need to change.
+ *   2. Add a GlbShirt component using useGLTF('/models/boys-shirt.glb')
+ *   3. Replace <ProceduralShirt .../> below with <GlbShirt texture={texture} />
+ *   No other files need to change — texture and camera settings are unaffected.
  */
 export default function ShirtModel({ texture }: Props) {
   const mat = useShirtMaterial(texture)
@@ -23,15 +20,14 @@ export default function ShirtModel({ texture }: Props) {
 
 function useShirtMaterial(texture: THREE.Texture | null): THREE.MeshStandardMaterial {
   const mat = useMemo(() => new THREE.MeshStandardMaterial({
-    roughness: 0.85,
+    roughness: 0.80,
     metalness: 0.0,
-    side: THREE.FrontSide,
+    side: THREE.DoubleSide,   // ensures both faces render regardless of winding
   }), [])
 
   useEffect(() => {
     mat.map = texture ?? null
-    if (!texture) mat.color.set('#e8ddd0')
-    else mat.color.set('#ffffff')
+    mat.color.set(texture ? '#ffffff' : '#e8ddd0')
     mat.needsUpdate = true
   }, [mat, texture])
 
