@@ -129,7 +129,7 @@ so new garments can be added without touching existing ones.
 
 - [x] Phase 0 — Project setup, PWA, routing, deploy to Cloudflare Pages
 - [x] Phase 1 — Design system, app shell (sidebar + mobile bottom nav), dashboard
-- [ ] Phase 2 — Supabase, login, fabric upload (camera, crop, compress, scale), logo upload (background removal), libraries
+- [x] Phase 2 — Supabase, login, fabric upload (camera, crop, compress, scale), logo upload (background removal), libraries
 - [ ] Phase 3 — 3D shirt viewer with real fabric texture at correct scale
 - [ ] Phase 4 — Shirt configuration + logo placement on 3D (drag, resize, cm readout, placement standards)
 - [ ] Phase 5 — AI logo advisor (rules engine + Gemini via Edge Function, approve flow)
