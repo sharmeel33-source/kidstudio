@@ -127,10 +127,10 @@ so new garments can be added without touching existing ones.
 
 ## 7. Build phases (I may also call these "segments" — Segment 0 = Phase 0, etc.)
 
-- [x] Phase 0 — Project setup, PWA, routing, deploy to Cloudflare Pages
+- [x] Phase 0 — Project setup, PWA, routing (Cloudflare deploy NOT done yet, see section 10)
 - [x] Phase 1 — Design system, app shell (sidebar + mobile bottom nav), dashboard
 - [x] Phase 2 — Supabase, login, fabric upload (camera, crop, compress, scale), logo upload (background removal), libraries
-- [ ] Phase 3 — 3D shirt viewer with real fabric texture at correct scale
+- [x] Phase 3 — 3D shirt viewer with real fabric texture at correct scale
 - [ ] Phase 4 — Shirt configuration + logo placement on 3D (drag, resize, cm readout, placement standards)
 - [ ] Phase 5 — AI logo advisor (rules engine + Gemini via Edge Function, approve flow)
 - [ ] Phase 6 — Size chart engine (9 sizes, grading, validation, versions, cm/inch, compare)
@@ -143,7 +143,49 @@ Update the checkboxes in this file when a phase is complete.
 
 - I am not a professional developer. Explain steps simply when I need to do something
   outside the code (accounts, settings, deploying).
-- Before big changes, show me a short plan and wait for my OK.
+- I run `npm run dev` myself. NEVER start the dev server.
+- Show me a short plan and wait for my OK before making changes.
 - Ask me for real business data (size chart, placement standards, fabric photos) when
   a phase needs it. Never invent it.
 - Work only on the current phase unless I say otherwise.
+
+## 9. Current state (December 2026)
+
+Next up: Phase 4. Checks: `npm run build` and `npm test`.
+
+### 3D shirt (modular model)
+- `public/models/boys-shirt.glb`, built by `model-source/build_shirt.py` from
+  `model-source/shirt-working.blend` (Blender).
+- Options and part names: `src/features/garments/boys-shirt/config.ts`.
+  - Always shown: `body_front_left`, `body_front_right`, `body_back`, `body_yoke`, `buttons_front`
+  - Sleeves: `sleeve_full_*`, `sleeve_threequarter_*`, `sleeve_half_*` (`*` = left/right);
+    full also uses `cuff_*` and `buttons_cuff_*`
+  - Collar: `collar_mandarin` (the stand, used by both) + `buttons_collar_stand`;
+    regular adds `collar_regular` + `buttons_collar_points`
+- UVs are the sewing pattern in mm (`UV_UNIT_CM = 0.1`). Keep this when editing the model.
+- Credits page `/about` (`src/features/about/AboutPage.tsx`): model by funlab117
+  (Sketchfab), CC BY 4.0, modified. The licence requires this credit; never remove it.
+
+### Fabric system (`src/features/fabrics/`)
+- Editor: straighten (4 corners) → pattern repeat → real size → preview → details.
+  Saved fabrics can be re-edited without re-uploading.
+- **Clean pattern** (suggested for stripes, checks, plaids): redraws the tile from the
+  detected bands and colours (`processing/structure.ts`); colours are adjustable.
+- **Photo pattern** (prints): the real photo, lighting flattened (`processing/tile.ts`).
+- Real size in cm comes ONLY from ruler taps or a typed number. NEVER guess it. If
+  skipped, the scale is shown as "example only". Plain fabrics skip this step.
+- A saved tile is exactly `crop_width_cm × crop_height_cm` and holds
+  `repeats_x × repeats_y` repeats. Keep this true.
+
+### Supabase
+- All SQL lives in `supabase/schema.sql`. I run it by hand in the Supabase SQL Editor.
+- Lesson: every new table needs BOTH grants for `authenticated` AND Row Level Security
+  with policies. New storage buckets need policies too.
+- After any database change, give me the exact SQL to run (file path + the SQL itself).
+
+## 10. Open items
+
+- Kids' proportions and sleeve lengths await the real size chart. The 3D model is not
+  to kids' scale; never use it for measurements.
+- Compress the GLB (about 1.5 MB now) before launch.
+- Deploy to Cloudflare Pages (not done yet).
