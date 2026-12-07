@@ -12,12 +12,21 @@ import type { Piece } from '@/features/garments/surface'
 import { AREAS, type Area, type ShirtFrames } from '@/features/garments/boys-shirt/placement'
 import { insideBox, logoUvMatrix, type Box } from '@/features/designs/placement/measure'
 import type { LogoArt } from '@/features/logos/logoArt'
+import { getEffectMaps } from '@/features/logos/effects/maps'
+import { createLogoMaterial, updateLogoMaterial } from '@/features/logos/effects/logoMaterial'
+import type { Patch } from '@/features/logos/effects/patch'
+import type { Method } from '@/features/designs/placement/schema'
 
 export interface ViewerLogo {
   id: string
   area: Area
   box: Box
+  /** the patch around the logo, or the logo itself */
+  outer: Box
   art: LogoArt
+  method: Method | null
+  colourCount: number
+  patch: Patch
 }
 
 interface Props {
@@ -31,7 +40,6 @@ interface Props {
   children: ReactNode
 }
 
-const OUTLINE_MM = 1.2
 const FINGER_SLOP_MM = 8
 
 interface SurfaceHit {
@@ -79,7 +87,7 @@ export default function LogoLayer(props: Props) {
     const hit = firstSurface(frames, event.intersections, event.ray.direction)
     if (!hit) return
 
-    const under = logos.filter(l => l.area === hit.area && insideBox(l.box, hit.x, hit.y, FINGER_SLOP_MM))
+    const under = logos.filter(l => l.area === hit.area && insideBox(l.outer, hit.x, hit.y, FINGER_SLOP_MM))
     const logo = under.find(l => l.id === selectedId) ?? under.at(-1)
     if (!logo) return // not on a logo: let the shirt rotate
 
@@ -169,7 +177,10 @@ function LogoSkin({
     return out
   }, [geometry, piece])
 
-  const material = useMemo(() => createLogoMaterial(logo.art.canvas), [logo.art])
+  const material = useMemo(() => {
+    const accent = getComputedStyle(document.documentElement).getPropertyValue('--color-accent').trim()
+    return createLogoMaterial(getEffectMaps(logo.art, logo.colourCount), accent)
+  }, [logo.art, logo.colourCount])
 
   useEffect(() => () => skin.dispose(), [skin])
   useEffect(() => () => { material.map?.dispose(); material.dispose() }, [material])
@@ -177,11 +188,11 @@ function LogoSkin({
   useLayoutEffect(() => {
     const m = logoUvMatrix(logo.box, piece.dx, piece.dy)
     material.map!.matrix.set(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8])
-    const uniforms = material.userData.uniforms as LogoUniforms
-    uniforms.uSelected.value = selected ? 1 : 0
-    uniforms.uMargin.value.set(OUTLINE_MM / logo.box.width_mm, OUTLINE_MM / logo.box.height_mm)
+    updateLogoMaterial(material, {
+      box: logo.box, outer: logo.outer, method: logo.method, patch: logo.patch, selected,
+    })
     invalidate()
-  }, [material, logo.box, piece, selected, invalidate])
+  }, [material, logo, piece, selected, invalidate])
 
   return (
     <mesh
@@ -192,49 +203,4 @@ function LogoSkin({
       raycast={() => null}
     />
   )
-}
-
-export interface LogoUniforms {
-  uSelected: { value: number }
-  uMargin: { value: THREE.Vector2 }
-  uOutline: { value: THREE.Color }
-}
-
-function createLogoMaterial(canvas: HTMLCanvasElement): THREE.MeshStandardMaterial {
-  const map = new THREE.CanvasTexture(canvas)
-  map.flipY = false // pattern UVs count downwards, like the picture
-  map.colorSpace = THREE.SRGBColorSpace
-  map.anisotropy = 8
-  map.matrixAutoUpdate = false
-
-  const accent = getComputedStyle(document.documentElement).getPropertyValue('--color-accent').trim()
-  const uniforms: LogoUniforms = {
-    uSelected: { value: 0 },
-    uMargin: { value: new THREE.Vector2() },
-    uOutline: { value: new THREE.Color(accent) },
-  }
-
-  const material = new THREE.MeshStandardMaterial({
-    map,
-    roughness: 0.75,
-    metalness: 0,
-    transparent: true,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -4,
-  })
-  material.userData.uniforms = uniforms
-  material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, uniforms)
-    shader.fragmentShader = 'uniform float uSelected;\nuniform vec2 uMargin;\nuniform vec3 uOutline;\n' +
-      shader.fragmentShader.replace('#include <map_fragment>', `
-        vec2 outside = max(-vMapUv, vMapUv - 1.0);
-        if (outside.x > uMargin.x * uSelected || outside.y > uMargin.y * uSelected) discard;
-        #include <map_fragment>
-        if (max(outside.x, outside.y) > 0.0) diffuseColor = vec4(uOutline, 1.0);
-      `)
-  }
-  material.customProgramCacheKey = () => 'kidstudio-logo'
-  return material
 }

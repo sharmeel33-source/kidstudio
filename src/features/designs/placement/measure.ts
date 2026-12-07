@@ -30,10 +30,13 @@ export interface Box {
   width_mm: number
   height_mm: number
   rotation_deg: number
+  /** a circle as wide as width_mm */
+  round?: boolean
 }
 
 /** Half the width and height of the upright box around a rotated logo. */
-export function halfExtent({ width_mm, height_mm, rotation_deg }: Box) {
+export function halfExtent({ width_mm, height_mm, rotation_deg, round }: Box) {
+  if (round) return { x: width_mm / 2, y: width_mm / 2 }
   const r = (rotation_deg * Math.PI) / 180
   const cos = Math.abs(Math.cos(r))
   const sin = Math.abs(Math.sin(r))
@@ -146,6 +149,8 @@ export function fit(frame: AreaFrame, box: Box): Fit {
       // stay a hair inside the edge so touching a seam is not "off"
       const lx = (i / STEPS - 0.5) * box.width_mm * 0.98
       const ly = (j / STEPS - 0.5) * box.height_mm * 0.98
+      // a circle has no corners to check
+      if (box.round && Math.hypot(lx, ly) > box.width_mm / 2) continue
       const x = box.x_mm + lx * Math.cos(r) - ly * Math.sin(r)
       const y = box.y_mm + lx * Math.sin(r) + ly * Math.cos(r)
       const on = frame.pieces.map((p, k) => (locate(p, x, y) ? k : -1)).filter(k => k >= 0)

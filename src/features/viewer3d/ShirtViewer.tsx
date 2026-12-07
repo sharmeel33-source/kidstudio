@@ -18,9 +18,11 @@ interface Props {
   logos?: LogoControls
   focus?: ViewFocus | null
   captureRef?: RefObject<CaptureFn | null>
+  /** the user picked one of the whole-shirt views */
+  onFullView?: () => void
 }
 
-export default function ShirtViewer({ fabric, selection, className = '', logos, focus, captureRef }: Props) {
+export default function ShirtViewer({ fabric, selection, className = '', logos, focus, captureRef, onFullView }: Props) {
   const [activePreset, setActivePreset] = useState<PresetName | null>(DEFAULT_PRESET)
 
   // turning to a logo leaves the fixed views, so their buttons un-highlight
@@ -96,7 +98,7 @@ export default function ShirtViewer({ fabric, selection, className = '', logos, 
       </ViewerErrorBoundary>
 
       {/* Camera preset buttons */}
-      <ViewerOverlay activePreset={activePreset} onPreset={setActivePreset} />
+      <ViewerOverlay activePreset={activePreset} onPreset={p => { onFullView?.(); setActivePreset(p) }} />
     </div>
   )
 }

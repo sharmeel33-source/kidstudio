@@ -1,7 +1,7 @@
 import { useEffect, type RefObject } from 'react'
 import * as THREE from 'three'
 import { useThree } from '@react-three/fiber'
-import type { LogoUniforms } from './LogoLayer'
+import type { LogoUniforms } from '@/features/logos/effects/logoMaterial'
 
 export type CaptureFn = () => string | null
 

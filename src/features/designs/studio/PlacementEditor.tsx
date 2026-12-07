@@ -1,13 +1,19 @@
 import { AlertTriangle, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { POSITIONS, POSITION_LABELS, AREA_LABELS, type Position } from '@/features/garments/boys-shirt/placement'
-import type { Fit, Offsets } from '../placement/measure'
+import type { LogoArt } from '@/features/logos/logoArt'
+import { MIN_STITCH_MM } from '@/features/logos/effects/analyse'
+import type { Box, Fit, Offsets } from '../placement/measure'
+import MethodOptions from './MethodOptions'
 import { MAX_WIDTH_MM, METHODS, METHOD_LABELS, MIN_WIDTH_MM, type Placement } from '../placement/schema'
 import { Pill, SectionTitle, Slider } from './controls'
 
 interface Props {
   placement: Placement
   heightMm: number
+  outer: Box
+  art: LogoArt | null
+  fineDetail: boolean
   offsets: Offsets
   fit: Fit
   hasBackground: boolean
@@ -19,12 +25,16 @@ interface Props {
 const cm = (mm: number) => (mm / 10).toFixed(1)
 
 export default function PlacementEditor({
-  placement, heightMm, offsets, fit, hasBackground, onPosition, onChange, onRemove,
+  placement, heightMm, outer, art, fineDetail, offsets, fit, hasBackground, onPosition, onChange, onRemove,
 }: Props) {
+  const isPatch = placement.method === 'woven_patch'
+  const what = isPatch ? 'patch' : 'logo'
   const warnings = [
-    fit.offPanel && `Part of the logo runs off the ${AREA_LABELS[placement.area].toLowerCase()} fabric. Move it or make it smaller.`,
-    fit.crossesPlacket && 'The logo crosses the button placket. Check with your factory that it can be produced.',
-    fit.crossesYokeSeam && 'The logo crosses the back yoke seam.',
+    placement.method === 'embroidery' && fineDetail
+      && `Fine details or thin text: some lines or gaps are under ${MIN_STITCH_MM} mm at this size and may not embroider cleanly. Make the logo bigger or ask your factory.`,
+    fit.offPanel && `Part of the ${what} runs off the ${AREA_LABELS[placement.area].toLowerCase()} fabric. Move it or make it smaller.`,
+    fit.crossesPlacket && `The ${what} crosses the button placket. Check with your factory that it can be produced.`,
+    fit.crossesYokeSeam && `The ${what} crosses the back yoke seam.`,
     hasBackground && 'This logo looks like it still has its background. Remove it on the Logos page if you do not want it printed.',
     !placement.method && 'Choose a production method.',
   ].filter((w): w is string => !!w)
@@ -78,13 +88,16 @@ export default function PlacementEditor({
           Preview only — not approved
         </p>
         <dl className="flex flex-col gap-2 text-sm">
-          <Row label="Width × height" value={`${cm(placement.width_mm)} × ${cm(heightMm)} cm`} />
+          <Row label="Logo width × height" value={`${cm(placement.width_mm)} × ${cm(heightMm)} cm`} />
+          {isPatch && (
+            <Row label="Patch width × height" value={`${cm(outer.width_mm)} × ${cm(outer.height_mm)} cm`} />
+          )}
           <Row
-            label={`${offsets.downFrom} → top of logo`}
+            label={`${offsets.downFrom} → top of ${what}`}
             value={`${Math.abs(offsets.downCm).toFixed(1)} cm ${offsets.downCm < 0 ? 'above' : 'down'}`}
           />
           <Row
-            label={`${offsets.acrossFrom} → middle of logo`}
+            label={`${offsets.acrossFrom} → middle of ${what}`}
             value={offsets.acrossCm === null
               ? 'Not available here'
               : `${offsets.acrossCm.toFixed(1)} cm${offsets.acrossSide === 'centred' ? '' : `, ${offsets.acrossSide}`}`}
@@ -104,7 +117,10 @@ export default function PlacementEditor({
             </Pill>
           ))}
         </div>
+        <p className="text-xs text-text-muted">Visual preview only — final look depends on your factory.</p>
       </div>
+
+      {art && <MethodOptions placement={placement} art={art} onChange={onChange} />}
 
       {warnings.length > 0 && (
         <ul className="flex flex-col gap-2">
