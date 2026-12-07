@@ -24,10 +24,14 @@ export const editSettingsSchema = z.object({
     differentHeight: z.boolean(),
   }),
   evenLight: z.boolean(),
+  // null = follow the suggestion (also true for fabrics saved before modes)
+  mode: z.enum(['clean', 'photo']).nullable().default(null),
+  colours: z.array(z.string().regex(/^#[0-9a-f]{6}$/i).nullable()).default([]),
 })
 
 export type EditSettings = z.infer<typeof editSettingsSchema>
 export type SizeForm = EditSettings['size']
+export type TileMode = NonNullable<EditSettings['mode']>
 
 const optionalText = z.string().trim().max(120, 'Please keep this under 120 characters.')
 

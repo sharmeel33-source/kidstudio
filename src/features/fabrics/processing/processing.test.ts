@@ -4,7 +4,8 @@ import {
 } from './geometry.ts'
 import { detectPattern, suggestCrop } from './pattern.ts'
 import { resolveRepeatCm, tileSizeCm } from './scale.ts'
-import { buildTile } from './tile.ts'
+import { analyseStructure, cleanRepeats, renderClean } from './structure.ts'
+import { buildTile, snapToRepeats } from './tile.ts'
 
 // ── a computer-made photo of cloth lying flat, seen by a tilted camera ───────
 const PHOTO_W = 900
@@ -136,6 +137,106 @@ describe('seamless tile', () => {
     }
     const last = Math.floor((tile.width / pattern.nx) * (pattern.nx - 1))
     expect(Math.abs(column(0) - column(last))).toBeLessThan(5)
+  })
+})
+
+/** The same cloth, creased, with light patches, wavy threads and speckle. */
+const rumpled = (colour: (x: number, y: number) => number[]) => (x: number, y: number) => {
+  const wx = x + 0.12 * Math.sin(y * 0.8) + 0.05 * Math.sin(x * 2.1)
+  const wy = y + 0.12 * Math.sin(x * 0.7)
+  const crease = 1 - 0.22 * Math.exp(-(((x + y * 0.4 - 13) / 0.9) ** 2))
+  const patches = 1 + 0.18 * Math.sin(x * 0.55 + 1) * Math.sin(y * 0.45)
+  const speckle = Math.sin(x * 183.3 + y * 71.9) * 9
+  return colour(wx, wy).map(v => v * crease * patches + speckle)
+}
+
+describe('clean pattern', () => {
+  const plane = makePlane(CORNERS, PHOTO_W, PHOTO_H)
+  const analyse = (colour: (x: number, y: number) => number[], shadow = 0.3) => {
+    const photo = photograph(colour, shadow)
+    return analyseStructure(photo, plane, detectPattern(photo, plane))
+  }
+  const close = (a: number[], b: number[], within: number) =>
+    a.every((v, i) => Math.abs(v - b[i]) < within)
+
+  it('reads gingham from a rumpled photo: two equal bands and three colours', () => {
+    const found = analyse(rumpled(gingham(2)))
+    expect(found.regular).toBe(true)
+    expect(found.xBands).toHaveLength(2)
+    expect(found.yBands).toHaveLength(2)
+    for (const width of [...found.xBands, ...found.yBands]) expect(Math.abs(width - 0.5)).toBeLessThan(0.07)
+    expect(found.palette).toHaveLength(3)
+    // lightest first: cream, crossing green, dark green (brightness may shift)
+    const ratio = found.palette[0][1] / 232
+    const truth = [[235, 232, 215], [150, 180, 130], [70, 125, 70]]
+    truth.forEach((c, i) => expect(close(found.palette[i], c.map(v => v * ratio), 25)).toBe(true))
+  })
+
+  it('reads uneven plaid bands', () => {
+    const band = (v: number) => {
+      const p = ((v % 4) + 4) % 4
+      return p < 2 ? 0 : p < 2.6 ? 1 : p < 3.4 ? 0 : 2
+    }
+    const threads = [[225, 220, 200], [190, 40, 40], [30, 50, 110]]
+    const found = analyse((x, y) => threads[band(x)].map((v, c) => (v + threads[band(y)][c]) / 2))
+    expect(found.regular).toBe(true)
+    expect(found.xBands).toHaveLength(4)
+    expect([...found.xBands].sort()[3]).toBeCloseTo(0.5, 1)
+  })
+
+  it('keeps one band down for stripes', () => {
+    const found = analyse(x => (Math.floor(x / 1.5) % 2 ? [40, 60, 120] : [230, 230, 230]))
+    expect(found.regular).toBe(true)
+    expect(found.xBands).toHaveLength(2)
+    expect(found.yBands).toHaveLength(1)
+    expect(found.palette).toHaveLength(2)
+  })
+
+  it('leaves dots to the photo mode', () => {
+    const dots = (x: number, y: number) =>
+      Math.hypot((((x % 3) + 3) % 3) - 1.5, (((y % 3) + 3) % 3) - 1.5) < 0.9 ? [200, 40, 60] : [240, 236, 225]
+    expect(analyse(dots).regular).toBe(false)
+  })
+
+  it('draws a tile that wraps without any seam', () => {
+    const found = analyse(rumpled(gingham(2)))
+    const tile = renderClean(found, found.palette, 1)
+    const repeats = cleanRepeats(found, 1)
+    expect(tile.width).toBe(1024)
+    // one whole repeat further along looks the same (only the weave differs)
+    const step = tile.width / repeats.x
+    let difference = 0
+    for (let x = 0; x < tile.width; x++) {
+      const a = (40 * tile.width + x) * 4
+      const b = (40 * tile.width + ((x + step) % tile.width)) * 4
+      difference += Math.abs(tile.data[a + 1] - tile.data[b + 1])
+    }
+    expect(difference / tile.width).toBeLessThan(8)
+  })
+})
+
+describe('photo pattern', () => {
+  it('flattens patches so no part of the tile is darker', () => {
+    const photo = photograph(rumpled(gingham(2)), 0.35)
+    const plane = makePlane(CORNERS, PHOTO_W, PHOTO_H)
+    const pattern = snapToRepeats(photo, plane, detectPattern(photo, plane))
+    const tile = buildTile(photo, plane, pattern, 1, { evenLight: true })
+    const means: number[] = []
+    for (let j = 0; j < pattern.ny; j++) {
+      for (let i = 0; i < pattern.nx; i++) {
+        let sum = 0, n = 0
+        for (let y = Math.floor((j * tile.height) / pattern.ny); y < ((j + 1) * tile.height) / pattern.ny; y++) {
+          for (let x = Math.floor((i * tile.width) / pattern.nx); x < ((i + 1) * tile.width) / pattern.nx; x++) {
+            sum += tile.data[(y * tile.width + x) * 4 + 1]
+            n++
+          }
+        }
+        means.push(sum / n)
+      }
+    }
+    const average = means.reduce((a, b) => a + b, 0) / means.length
+    const spread = Math.sqrt(means.reduce((a, m) => a + (m - average) ** 2, 0) / means.length)
+    expect(spread / average).toBeLessThan(0.05)
   })
 })
 

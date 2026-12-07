@@ -1,110 +1,145 @@
-/** Turns the chosen repeats into an evenly lit, seamless texture tile. */
+/**
+ * "Photo pattern": the real photo, evenly lit and cut so that it wraps around.
+ */
 import type { Plane, Raster } from './geometry.ts'
 import { renderPlane } from './geometry.ts'
+import { flattenLighting } from './lighting.ts'
 import { BLEND_SHARE, type Pattern } from './pattern.ts'
 
 export const MAX_TILE = 2048
 
-/**
- * Remove uneven lighting. The average of one whole repeat does not depend on the
- * pattern, so any slow change between repeat averages is light and shadow.
- * Fits a smooth surface to those averages and divides it out (in place).
- */
-export function evenLighting(img: Raster, cellsX: number, cellsY: number, cellW: number, cellH: number) {
-  const degree = (n: number) => Math.min(2, n - 1)
-  const terms: [number, number][] = []
-  for (let i = 0; i <= degree(cellsX); i++) {
-    for (let j = 0; j <= degree(cellsY); j++) if (i + j <= 2) terms.push([i, j])
-  }
-  if (terms.length < 2) return
+/** How far (px) either side of the cut the two pictures are mixed. */
+const FEATHER = 2
 
-  const basis = (x: number, y: number) => {
-    const u = x / img.width - 0.5, v = y / img.height - 0.5
-    return terms.map(([i, j]) => u ** i * v ** j)
-  }
-  const n = terms.length
-  const normal = Array.from({ length: n }, () => new Array<number>(n + 1).fill(0))
-  let total = 0, cells = 0
-  for (let cy = 0; cy < cellsY; cy++) {
-    for (let cx = 0; cx < cellsX; cx++) {
-      let sum = 0, count = 0
-      const x1 = Math.min(img.width, Math.round((cx + 1) * cellW))
-      const y1 = Math.min(img.height, Math.round((cy + 1) * cellH))
-      for (let y = Math.round(cy * cellH); y < y1; y++) {
-        for (let x = Math.round(cx * cellW); x < x1; x++) {
-          const o = (y * img.width + x) * 4
-          sum += 0.299 * img.data[o] + 0.587 * img.data[o + 1] + 0.114 * img.data[o + 2]
-          count++
+/**
+ * The least visible path through an overlap: for every line, where to switch
+ * from one copy of the cloth to the other so that the two look most alike.
+ */
+function bestCut(difference: (along: number, across: number) => number, lines: number, overlap: number) {
+  const cost = new Float32Array(lines * overlap)
+  const from = new Int32Array(lines * overlap)
+  for (let l = 0; l < lines; l++) {
+    for (let o = 0; o < overlap; o++) {
+      let best = 0, previous = o
+      if (l > 0) {
+        best = Infinity
+        for (let p = Math.max(0, o - 1); p <= Math.min(overlap - 1, o + 1); p++) {
+          if (cost[(l - 1) * overlap + p] < best) { best = cost[(l - 1) * overlap + p]; previous = p }
         }
       }
-      if (!count) continue
-      const mean = sum / count
-      const b = basis((cx + 0.5) * cellW, (cy + 0.5) * cellH)
-      for (let r = 0; r < n; r++) {
-        for (let c = 0; c < n; c++) normal[r][c] += b[r] * b[c]
-        normal[r][n] += b[r] * mean
-      }
-      total += mean
-      cells++
+      // keep the feathered strip fully inside the overlap
+      const edge = o < FEATHER || o >= overlap - FEATHER ? 1e9 : 0
+      cost[l * overlap + o] = best + difference(l, o) + edge
+      from[l * overlap + o] = previous
     }
   }
-
-  for (let col = 0; col < n; col++) {
-    if (Math.abs(normal[col][col]) < 1e-9) return
-    for (let r = 0; r < n; r++) {
-      if (r === col) continue
-      const f = normal[r][col] / normal[col][col]
-      for (let c = col; c <= n; c++) normal[r][c] -= f * normal[col][c]
-    }
+  const path = new Int32Array(lines)
+  let end = 0
+  for (let o = 1; o < overlap; o++) {
+    if (cost[(lines - 1) * overlap + o] < cost[(lines - 1) * overlap + end]) end = o
   }
-  const coef = normal.map((row, i) => row[n] / row[i])
-  const target = total / cells
-
-  for (let y = 0; y < img.height; y++) {
-    for (let x = 0; x < img.width; x++) {
-      const b = basis(x + 0.5, y + 0.5)
-      let light = 0
-      for (let i = 0; i < n; i++) light += coef[i] * b[i]
-      const gain = Math.min(1.8, Math.max(0.6, target / Math.max(1, light)))
-      const o = (y * img.width + x) * 4
-      img.data[o] *= gain
-      img.data[o + 1] *= gain
-      img.data[o + 2] *= gain
-    }
+  for (let l = lines - 1; l >= 0; l--) {
+    path[l] = end
+    end = from[l * overlap + end]
   }
+  return path
 }
 
 /**
- * Cross-fade the strip just past the right/bottom edge into the left/top edge,
- * so the last pixel of one tile flows into the first pixel of the next.
+ * Join the strip just past one edge onto the opposite edge. Instead of fading
+ * the whole strip (which blurs), cut along the best matching path.
  */
-export function makeSeamless(extended: Raster, width: number, height: number): Raster {
-  const mx = extended.width - width
-  const my = extended.height - height
-  const src = extended.data
+function wrapAxis(src: Raster, size: number, across: boolean): Raster {
+  const overlap = (across ? src.width : src.height) - size
+  const lines = across ? src.height : src.width
+  const width = across ? size : src.width
+  const height = across ? src.height : size
   const out = new Uint8ClampedArray(width * height * 4)
-  const smooth = (t: number) => t * t * (3 - 2 * t)
-  const at = (x: number, y: number, c: number) => src[(y * extended.width + x) * 4 + c]
+  const index = (pos: number, line: number, w: number) => (across ? line * w + pos : pos * w + line) * 4
 
-  for (let y = 0; y < height; y++) {
-    const wy = y < my ? smooth(y / my) : 1
-    for (let x = 0; x < width; x++) {
-      const wx = x < mx ? smooth(x / mx) : 1
-      const o = (y * width + x) * 4
-      for (let c = 0; c < 3; c++) {
-        let value = at(x, y, c)
-        if (wx < 1) value = value * wx + at(x + width, y, c) * (1 - wx)
-        if (wy < 1) {
-          let beyond = at(x, y + height, c)
-          if (wx < 1) beyond = beyond * wx + at(x + width, y + height, c) * (1 - wx)
-          value = value * wy + beyond * (1 - wy)
-        }
-        out[o + c] = value
+  for (let line = 0; line < lines; line++) {
+    for (let pos = 0; pos < size; pos++) {
+      const a = index(pos, line, src.width)
+      const o = index(pos, line, width)
+      for (let c = 0; c < 4; c++) out[o + c] = src.data[a + c]
+    }
+  }
+  if (overlap > FEATHER * 2) {
+    const difference = (line: number, pos: number) => {
+      const a = index(pos, line, src.width), b = index(pos + size, line, src.width)
+      return (src.data[a] - src.data[b]) ** 2 + (src.data[a + 1] - src.data[b + 1]) ** 2
+        + (src.data[a + 2] - src.data[b + 2]) ** 2
+    }
+    // after the first direction the picture wraps sideways: run the second cut
+    // over three copies and keep the middle one, so the cut wraps too
+    const copies = across ? 1 : 3
+    const path = bestCut((l, p) => difference(l % lines, p), lines * copies, overlap)
+    const start = across ? 0 : lines
+    for (let line = 0; line < lines; line++) {
+      const cut = path[start + line]
+      for (let pos = 0; pos < overlap; pos++) {
+        // before the cut: the continuation from the far side; after it: this side
+        const mix = Math.min(1, Math.max(0, (pos - cut + FEATHER) / (FEATHER * 2)))
+        const a = index(pos, line, src.width), b = index(pos + size, line, src.width)
+        const o = index(pos, line, width)
+        for (let c = 0; c < 3; c++) out[o + c] = src.data[a + c] * mix + src.data[b + c] * (1 - mix)
       }
-      out[o + 3] = 255
     }
   }
   return { data: out, width, height }
+}
+
+export function makeSeamless(extended: Raster, width: number, height: number): Raster {
+  return wrapAxis(wrapAxis(extended, width, true), height, false)
+}
+
+/**
+ * Nudge the repeat size and starting point so the two edges that will meet are
+ * as alike as possible: an exact whole number of repeats needs no blending.
+ */
+export function snapToRepeats(photo: Raster, plane: Plane, pattern: Pattern): Pattern {
+  if (pattern.plain) return pattern
+  const scale = Math.min(1, 700 / Math.max(plane.width, plane.height))
+  const img = renderPlane(
+    photo, plane, 0, 0, plane.width, plane.height,
+    Math.round(plane.width * scale), Math.round(plane.height * scale),
+  )
+  flattenLighting(img, pattern.periodX * img.width, pattern.periodY * img.height)
+
+  const snap = (across: boolean) => {
+    const length = across ? img.width : img.height
+    const lines = across ? img.height : img.width
+    const period = (across ? pattern.periodX : pattern.periodY) * length
+    const count = across ? pattern.nx : pattern.ny
+    const start = (across ? pattern.x0 : pattern.y0) * length
+    const strip = Math.max(2, Math.round(period * BLEND_SHARE))
+    const pixel = (pos: number, line: number) => {
+      const o = (across ? line * img.width + pos : pos * img.width + line) * 4
+      return img.data[o] * 0.3 + img.data[o + 1] * 0.6 + img.data[o + 2] * 0.1
+    }
+    let best = { error: Infinity, span: count * period, start }
+    for (let stretch = -0.03; stretch <= 0.0301; stretch += 0.003) {
+      const span = Math.round(count * period * (1 + stretch))
+      for (let shift = -Math.round(period / 2); shift <= period / 2; shift += 2) {
+        const from = Math.round(start + shift)
+        if (from < 0 || from + span + strip > length) continue
+        let error = 0, n = 0
+        for (let line = 0; line < lines; line += 4) {
+          for (let k = 0; k < strip; k += 2) {
+            error += Math.abs(pixel(from + k, line) - pixel(from + span + k, line))
+            n++
+          }
+        }
+        error = error / n + Math.abs(stretch) * 20 // do not bend the size without reason
+        if (error < best.error) best = { error, span, start: from }
+      }
+    }
+    return { period: best.span / count / length, start: best.start / length }
+  }
+
+  const x = snap(true)
+  const y = snap(false)
+  return { ...pattern, periodX: x.period, x0: x.start, periodY: y.period, y0: y.start }
 }
 
 /**
@@ -136,10 +171,12 @@ export function buildTile(
     width + marginX, height + marginY,
   )
   if (options.evenLight) {
-    // plain cloth has no repeat, so measure the light on a fixed grid instead
-    const cellsX = pattern.plain ? 6 : pattern.nx
-    const cellsY = pattern.plain ? 6 : pattern.ny
-    evenLighting(extended, cellsX, cellsY, width / cellsX, height / cellsY)
+    // plain cloth has no repeat, so use a quarter of the tile instead
+    flattenLighting(
+      extended,
+      pattern.plain ? width / 4 : width / pattern.nx,
+      pattern.plain ? height / 4 : height / pattern.ny,
+    )
   }
   return makeSeamless(extended, width, height)
 }
