@@ -43,6 +43,8 @@ export const placementSchema = z.object({
   method: z.enum(METHODS).nullable(),
   /** most solid thread or ink colours in the preview */
   colour_count: z.number().int().min(MIN_COLOURS).max(MAX_COLOURS).default(DEFAULT_COLOURS),
+  /** logo colours changed for production (preview colours, not codes) */
+  colour_swaps: z.array(z.object({ from: hex, to: hex })).max(8).default([]),
   /** used when the method is a woven patch */
   patch: patchSchema.default(DEFAULT_PATCH),
   /** x/y refer to this version of the 3D model's pattern */
@@ -59,6 +61,7 @@ export const designRowSchema = z.object({
   collar: z.enum(['regular', 'mandarin']),
   placements: z.array(placementSchema),
   thumbnail: z.string().nullable(),
+  button_colour: hex.nullable().default(null),
   updated_at: z.string(),
 })
 

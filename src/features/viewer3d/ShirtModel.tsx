@@ -6,12 +6,14 @@ import { MODEL_URL, visibleParts, type ShirtSelection } from '@/features/garment
 interface Props {
   texture: THREE.Texture | null
   selection: ShirtSelection
+  /** null = the model's own buttons */
+  buttonColour?: string | null
 }
 
 // Display size only: enlarges the real-size (metres) model to fill the scene.
 export const VIEW_SCALE = 1.8
 
-export default function ShirtModel({ texture, selection }: Props) {
+export default function ShirtModel({ texture, selection, buttonColour = null }: Props) {
   // second argument off: the file is not Draco-compressed, so no decoder download
   const { scene } = useGLTF(MODEL_URL, false)
   const model = useMemo(() => scene.clone(true), [scene])
@@ -26,6 +28,22 @@ export default function ShirtModel({ texture, selection }: Props) {
       if ((node.material as THREE.Material).name === 'fabric') node.material = fabric
     })
   }, [model, fabric, selection])
+
+  useLayoutEffect(() => {
+    const painted: THREE.Material[] = []
+    model.traverse(node => {
+      if (!(node instanceof THREE.Mesh) || !node.name.startsWith('buttons')) return
+      // remember the original: the material is shared with the cached model
+      const original: THREE.MeshStandardMaterial = (node.userData.original ??= node.material)
+      if (!buttonColour) { node.material = original; return }
+      const copy = original.clone()
+      copy.map = null
+      copy.color.set(buttonColour)
+      node.material = copy
+      painted.push(copy)
+    })
+    return () => painted.forEach(material => material.dispose())
+  }, [model, buttonColour])
 
   return <primitive object={model} />
 }

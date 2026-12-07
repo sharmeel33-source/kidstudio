@@ -1,8 +1,9 @@
 import { AlertTriangle, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { POSITIONS, POSITION_LABELS, AREA_LABELS, type Position } from '@/features/garments/boys-shirt/placement'
+import { POSITIONS, POSITION_LABELS, type Position } from '@/features/garments/boys-shirt/placement'
 import type { LogoArt } from '@/features/logos/logoArt'
 import { MIN_STITCH_MM } from '@/features/logos/effects/analyse'
+import { fitChecks } from '@/features/advisor/rules'
 import type { Box, Fit, Offsets } from '../placement/measure'
 import MethodOptions from './MethodOptions'
 import { MAX_WIDTH_MM, METHODS, METHOD_LABELS, MIN_WIDTH_MM, type Placement } from '../placement/schema'
@@ -32,9 +33,9 @@ export default function PlacementEditor({
   const warnings = [
     placement.method === 'embroidery' && fineDetail
       && `Fine details or thin text: some lines or gaps are under ${MIN_STITCH_MM} mm at this size and may not embroider cleanly. Make the logo bigger or ask your factory.`,
-    fit.offPanel && `Part of the ${what} runs off the ${AREA_LABELS[placement.area].toLowerCase()} fabric. Move it or make it smaller.`,
-    fit.crossesPlacket && `The ${what} crosses the button placket. Check with your factory that it can be produced.`,
-    fit.crossesYokeSeam && `The ${what} crosses the back yoke seam.`,
+    ...fitChecks(fit, placement.area, what)
+      .filter(check => check.level !== 'ok')
+      .map(check => (check.detail ? `${check.title}. ${check.detail}` : `${check.title}.`)),
     hasBackground && 'This logo looks like it still has its background. Remove it on the Logos page if you do not want it printed.',
     !placement.method && 'Choose a production method.',
   ].filter((w): w is string => !!w)
@@ -121,6 +122,12 @@ export default function PlacementEditor({
       </div>
 
       {art && <MethodOptions placement={placement} art={art} onChange={onChange} />}
+
+      {placement.colour_swaps.length > 0 && (
+        <Button variant="outline" type="button" onClick={() => onChange({ colour_swaps: [] })}>
+          Use the logo’s original colours
+        </Button>
+      )}
 
       {warnings.length > 0 && (
         <ul className="flex flex-col gap-2">
