@@ -4,13 +4,14 @@ import { toast } from 'sonner'
 import { useAuth } from '@/app/AuthProvider'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import type { Fabric } from '@/types/database'
-import { editSettingsSchema, type FabricDetails, type SizeForm } from '../schema'
+import { editSettingsSchema, type FabricDetails, type SizeForm, type TileMode } from '../schema'
 import { encodeUnder, loadPhoto, MAX_TILE_BYTES, nextPaint, rasterToCanvas, type Photo } from '../imageIO'
 import { downloadFabricFile, saveErrorMessage, saveFabric } from '../fabricStore'
 import { makePlane, type Quad } from '../processing/geometry'
 import { clampPattern, detectPattern, plainCrop, renderOverview, type Pattern } from '../processing/pattern'
 import { repeatAspect, resolveRepeatCm } from '../processing/scale'
-import { buildTile } from '../processing/tile'
+import { buildTile, snapToRepeats } from '../processing/tile'
+import { analyseStructure, applyColours, cleanRepeats, renderClean, type Structure } from '../processing/structure'
 import CornersStep from './CornersStep'
 import RepeatStep from './RepeatStep'
 import SizeStep from './SizeStep'
@@ -57,6 +58,12 @@ export default function FabricEditor({ fabric, onClose, onSaved }: Props) {
   const [patternFor, setPatternFor] = useState(saved ? JSON.stringify(saved.corners) : '')
   const [size, setSize] = useState<SizeForm>(saved?.size ?? EMPTY_SIZE)
   const [evenLight, setEvenLight] = useState(saved?.evenLight ?? true)
+  const [pickedMode, setPickedMode] = useState<TileMode | null>(saved?.mode ?? null)
+  const [colours, setColours] = useState<(string | null)[]>(saved?.colours ?? [])
+  /** what the pattern analysis found, and for which crop */
+  const [analysis, setAnalysis] = useState<{ key: string; structure: Structure; snapped: Pattern } | null>(null)
+  /** colour picks belong to one crop; a different crop finds different colours */
+  const [coloursFor, setColoursFor] = useState(saved ? JSON.stringify([saved.corners, saved.pattern]) : '')
   const [details, setDetails] = useState<FabricDetails>({
     name: fabric?.name ?? '',
     sort_ref_no: fabric?.sort_ref_no ?? '',
@@ -104,6 +111,36 @@ export default function FabricEditor({ fabric, onClose, onSaved }: Props) {
   const aspect = repeatCm ? repeatCm.height / repeatCm.width
     : plane && pattern ? repeatAspect(pattern, plane) : 1
 
+  const cropKey = JSON.stringify([corners, pattern])
+  const ready = analysis?.key === cropKey ? analysis : null
+  const suggested: TileMode = ready?.structure.regular ? 'clean' : 'photo'
+  const mode = pickedMode ?? suggested
+
+  useEffect(() => {
+    if (step !== 'preview' || ready || !photo || !plane || !pattern) return
+    let cancelled = false
+    nextPaint().then(() => {
+      if (cancelled) return
+      try {
+        setAnalysis({
+          key: cropKey,
+          structure: analyseStructure(photo.raster, plane, pattern),
+          snapped: snapToRepeats(photo.raster, plane, pattern),
+        })
+        if (coloursFor !== cropKey) { setColours([]); setColoursFor(cropKey) }
+      } catch {
+        toast.error('Could not prepare the preview. Try adjusting the crop.')
+        setStep('repeat')
+      }
+    })
+    return () => { cancelled = true }
+  }, [step, ready, photo, plane, pattern, cropKey, coloursFor])
+
+  /** repeats in the saved tile, which depends on the mode */
+  const tileRepeats = ready && pattern
+    ? mode === 'clean' ? cleanRepeats(ready.structure, aspect) : { x: pattern.nx, y: pattern.ny }
+    : null
+
   async function onFile(file: File | undefined) {
     if (!file) return
     setStep('loading')
@@ -113,6 +150,9 @@ export default function FabricEditor({ fabric, onClose, onSaved }: Props) {
       setCorners(START_CORNERS)
       setPattern(null)
       setPatternFor('')
+      setPickedMode(null)
+      setAnalysis(null)
+      setColoursFor('')
       setStep('corners')
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Could not open that photo.')
@@ -152,27 +192,29 @@ export default function FabricEditor({ fabric, onClose, onSaved }: Props) {
   }
 
   async function save(values: FabricDetails) {
-    if (!user || !photo || !plane || !pattern) return
+    if (!user || !photo || !plane || !pattern || !ready || !tileRepeats) return
     setDetails(values)
     setBusy(true)
     await nextPaint()
     try {
-      const raster = buildTile(photo.raster, plane, pattern, aspect, { evenLight })
+      const raster = mode === 'clean'
+        ? renderClean(ready.structure, applyColours(ready.structure, colours), aspect)
+        : buildTile(photo.raster, plane, ready.snapped, aspect, { evenLight })
       const tile = await encodeUnder(rasterToCanvas(raster), MAX_TILE_BYTES)
       const round = (v: number) => Math.round(v * 100) / 100
       await saveFabric({
         userId: user.id,
         existing: fabric,
         details: values,
-        settings: { version: 1, corners, pattern, size, evenLight },
+        settings: { version: 1, corners, pattern, size, evenLight, mode, colours },
         measurements: {
           is_plain: pattern.plain,
-          repeats_x: pattern.plain ? null : pattern.nx,
-          repeats_y: pattern.plain ? null : pattern.ny,
+          repeats_x: pattern.plain ? null : tileRepeats.x,
+          repeats_y: pattern.plain ? null : tileRepeats.y,
           repeat_width_cm: repeatCm ? round(repeatCm.width) : null,
           repeat_height_cm: repeatCm ? round(repeatCm.height) : null,
-          crop_width_cm: repeatCm ? round(pattern.nx * repeatCm.width) : null,
-          crop_height_cm: repeatCm ? round(pattern.ny * repeatCm.height) : null,
+          crop_width_cm: repeatCm ? round(tileRepeats.x * repeatCm.width) : null,
+          crop_height_cm: repeatCm ? round(tileRepeats.y * repeatCm.height) : null,
         },
         tile,
         original: newPhoto ? photo.blob : null,
@@ -189,8 +231,8 @@ export default function FabricEditor({ fabric, onClose, onSaved }: Props) {
   }
 
   const sizeText = pattern?.plain ? ''
-    : repeatCm
-      ? `Real size of one tile: ${(pattern!.nx * repeatCm.width).toFixed(1)} × ${(pattern!.ny * repeatCm.height).toFixed(1)} cm.`
+    : repeatCm && tileRepeats
+      ? `Real size of one tile: ${(tileRepeats.x * repeatCm.width).toFixed(1)} × ${(tileRepeats.y * repeatCm.height).toFixed(1)} cm.`
       : 'Scale is an example only until you add a size.'
 
   return (
@@ -242,8 +284,17 @@ export default function FabricEditor({ fabric, onClose, onSaved }: Props) {
             onBack={() => setStep('repeat')} onNext={() => setStep('preview')} />
         )}
 
-        {step === 'preview' && photo && plane && pattern && (
-          <PreviewStep photo={photo.raster} plane={plane} pattern={pattern} aspect={aspect}
+        {step === 'preview' && !ready && (
+          <div className="flex items-center justify-center gap-2 py-6">
+            <Loader2 size={20} className="animate-spin" style={{ color: 'var(--color-accent)' }} />
+            <Hint>Reading the pattern and preparing both previews…</Hint>
+          </div>
+        )}
+
+        {step === 'preview' && ready && photo && plane && pattern && (
+          <PreviewStep photo={photo.raster} plane={plane} structure={ready.structure}
+            snapped={ready.snapped} aspect={aspect} mode={mode} suggested={suggested}
+            onMode={setPickedMode} colours={colours} onColours={setColours}
             sizeText={sizeText} evenLight={evenLight} onEvenLight={setEvenLight}
             onBack={() => setStep(pattern.plain ? 'repeat' : 'size')}
             onNext={() => setStep('details')} />

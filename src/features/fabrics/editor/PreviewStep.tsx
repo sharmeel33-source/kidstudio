@@ -1,69 +1,128 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
+import { Button } from '@/components/ui/button'
 import type { Plane, Raster } from '../processing/geometry'
 import type { Pattern } from '../processing/pattern'
 import { buildTile } from '../processing/tile'
-import { nextPaint, rasterToCanvas } from '../imageIO'
+import { applyColours, renderClean, toHex, type Structure } from '../processing/structure'
+import { rasterToCanvas } from '../imageIO'
+import type { TileMode } from '../schema'
 import { Check, Hint, StepButtons } from './controls'
 
 interface Props {
   photo: Raster
   plane: Plane
-  pattern: Pattern
+  structure: Structure
+  /** the crop snapped to whole repeats, used by the photo mode */
+  snapped: Pattern
   aspect: number
-  sizeText: string
+  mode: TileMode
+  suggested: TileMode
+  onMode: (mode: TileMode) => void
+  /** user's colour picks, in the order of the detected colours */
+  colours: (string | null)[]
+  onColours: (colours: (string | null)[]) => void
   evenLight: boolean
   onEvenLight: (v: boolean) => void
+  sizeText: string
   onBack: () => void
   onNext: () => void
 }
 
-const PREVIEW_TILE = 600
-const SHOWN = 900
+const MODES: { key: TileMode; label: string; about: string }[] = [
+  { key: 'clean', label: 'Clean pattern', about: 'Checks, gingham, stripes, plaids' },
+  { key: 'photo', label: 'Photo pattern', about: 'Dots, florals, characters' },
+]
 
 export default function PreviewStep(props: Props) {
-  const { photo, plane, pattern, aspect, sizeText, evenLight, onEvenLight, onBack, onNext } = props
-  const canvas = useRef<HTMLCanvasElement>(null)
-  const [state, setState] = useState<'working' | 'ready' | 'failed'>('working')
+  const {
+    photo, plane, structure, snapped, aspect, mode, suggested, onMode,
+    colours, onColours, evenLight, onEvenLight, sizeText, onBack, onNext,
+  } = props
 
-  useEffect(() => {
-    let cancelled = false
-    setState('working')
-    nextPaint().then(() => {
-      const target = canvas.current
-      if (cancelled || !target) return
-      try {
-        const tile = rasterToCanvas(
-          buildTile(photo, plane, pattern, aspect, { evenLight, maxSide: PREVIEW_TILE }),
-        )
-        const scale = SHOWN / (3 * Math.max(tile.width, tile.height))
-        const w = tile.width * scale
-        const h = tile.height * scale
-        target.width = Math.round(w * 3)
-        target.height = Math.round(h * 3)
-        const ctx = target.getContext('2d')!
-        for (let i = 0; i < 3; i++) {
-          // overlap by half a pixel so the browser draws no hairline of its own
-          for (let j = 0; j < 3; j++) ctx.drawImage(tile, i * w, j * h, w + 0.5, h + 0.5)
-        }
-        setState('ready')
-      } catch {
-        setState('failed')
-      }
-    })
-    return () => { cancelled = true }
-  }, [photo, plane, pattern, aspect, evenLight])
+  const photoTile = useMemo(
+    () => rasterToCanvas(buildTile(photo, plane, snapped, aspect, { evenLight, maxSide: 600 })),
+    [photo, plane, snapped, aspect, evenLight],
+  )
+  const cleanTile = useMemo(
+    () => rasterToCanvas(renderClean(structure, applyColours(structure, colours), aspect, 512)),
+    [structure, colours, aspect],
+  )
+  const tiles = { clean: cleanTile, photo: photoTile }
+  const changed = colours.some(Boolean)
 
   return (
     <>
-      <Hint>The tile repeated 3 × 3, as it will cover the shirt. Look for seams or bands. {sizeText}</Hint>
-      <div className="flex justify-center">
-        <canvas ref={canvas} className="rounded-lg max-w-full"
-          style={{ maxHeight: '50vh', opacity: state === 'ready' ? 1 : 0.3 }} />
+      <Hint>Each tile repeated 3 × 3. Tap the one that looks like your fabric.</Hint>
+      <div className="grid grid-cols-2 gap-3">
+        {MODES.map(m => (
+          <button key={m.key} type="button" aria-pressed={mode === m.key} onClick={() => onMode(m.key)}
+            className="flex flex-col gap-1.5 p-2 rounded-xl border-2 text-left cursor-pointer"
+            style={{
+              borderColor: mode === m.key ? 'var(--color-accent)' : 'var(--color-border)',
+              fontFamily: 'var(--font-sans)',
+            }}>
+            <Tiled tile={tiles[m.key]} className="w-full aspect-square object-cover rounded-lg" />
+            <span className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>{m.label}</span>
+            <span className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
+              {suggested === m.key ? 'Suggested' : m.about}
+            </span>
+          </button>
+        ))}
       </div>
-      {state === 'working' && <Hint>Preparing preview…</Hint>}
-      {state === 'failed' && <Hint>The preview could not be made. Go back and adjust the crop.</Hint>}
-      <Check label="Even out lighting and shadows" checked={evenLight} onChange={onEvenLight} />
-      <StepButtons onBack={onBack} onNext={onNext} nextLabel="Looks good" disabled={state !== 'ready'} />
+
+      <div className="flex justify-center">
+        <Tiled tile={tiles[mode]} className="rounded-lg max-w-full max-h-[45vh]" />
+      </div>
+
+      {mode === 'clean' && (
+        <div className="flex flex-col gap-2">
+          <Hint>Colours found. Tap one to adjust it.</Hint>
+          <div className="flex flex-wrap items-center gap-2">
+            {structure.palette.map((colour, i) => (
+              <input key={i} type="color" aria-label={`Colour ${i + 1}`}
+                className="w-12 h-12 rounded-xl cursor-pointer bg-transparent border-0 p-0"
+                value={colours[i] ?? toHex(colour)}
+                onChange={e => onColours(structure.palette.map((_, j) => (j === i ? e.target.value : colours[j] ?? null)))} />
+            ))}
+            {changed && (
+              <Button type="button" variant="outline" size="sm" onClick={() => onColours([])}>Reset colours</Button>
+            )}
+          </div>
+          {!structure.regular && (
+            <Hint>This does not look like a simple check or stripe, so the clean version may not match.</Hint>
+          )}
+        </div>
+      )}
+
+      {mode === 'photo' && (
+        <Check label="Even out lighting and shadows" checked={evenLight} onChange={onEvenLight} />
+      )}
+
+      {sizeText && <Hint>{sizeText}</Hint>}
+      <StepButtons onBack={onBack} onNext={onNext} nextLabel="Looks good" />
     </>
   )
+}
+
+/** The tile drawn 3 × 3. */
+function Tiled({ tile, className }: { tile: HTMLCanvasElement; className: string }) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+
+  useEffect(() => {
+    const target = canvas.current
+    if (!target) return
+    const scale = 900 / (3 * Math.max(tile.width, tile.height))
+    const w = tile.width * scale
+    const h = tile.height * scale
+    target.width = Math.round(w * 3)
+    target.height = Math.round(h * 3)
+    const ctx = target.getContext('2d')!
+    ctx.imageSmoothingQuality = 'high'
+    for (let i = 0; i < 3; i++) {
+      // overlap by half a pixel so the browser draws no hairline of its own
+      for (let j = 0; j < 3; j++) ctx.drawImage(tile, i * w, j * h, w + 0.5, h + 0.5)
+    }
+  }, [tile])
+
+  return <canvas ref={canvas} className={className} />
 }
