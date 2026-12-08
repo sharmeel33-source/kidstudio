@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Pencil } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import FabricAdvisor from '@/features/advisor/FabricAdvisor'
 import { supabase } from '@/lib/supabase'
 import type { FabricWithUrl } from '@/types/database'
 import { DETAIL_FIELDS } from './schema'
@@ -9,11 +11,14 @@ import { describeScale } from './describeScale'
 
 interface Props {
   fabric: FabricWithUrl
+  fabrics: FabricWithUrl[]
+  onOpenFabric: (fabric: FabricWithUrl) => void
   onClose: () => void
   onEdit: () => void
 }
 
-export default function FabricDetailsDialog({ fabric, onClose, onEdit }: Props) {
+export default function FabricDetailsDialog({ fabric, fabrics, onOpenFabric, onClose, onEdit }: Props) {
+  const navigate = useNavigate()
   const [label, setLabel] = useState<{ url: string | null; failed: boolean }>({ url: null, failed: false })
 
   useEffect(() => {
@@ -66,7 +71,21 @@ export default function FabricDetailsDialog({ fabric, onClose, onEdit }: Props) 
           </div>
         )}
 
-        <Button type="button" onClick={onEdit}>
+        <FabricAdvisor
+          fabric={fabric}
+          fabrics={fabrics}
+          onOpenFabric={onOpenFabric}
+          styleActions={style => (
+            <Button
+              type="button"
+              onClick={() => navigate('/designs/new', { state: { fabricId: fabric.id, style } })}
+            >
+              Try on the shirt
+            </Button>
+          )}
+        />
+
+        <Button variant="outline" type="button" onClick={onEdit}>
           <Pencil size={16} /> Edit fabric
         </Button>
       </DialogContent>

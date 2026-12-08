@@ -53,21 +53,31 @@ const fabricCache = new Map<string, ColourShare[]>()
 
 export type FabricColours = ColourShare[] | 'loading' | 'error'
 
+export async function loadImage(url: string): Promise<HTMLImageElement> {
+  const image = new Image()
+  image.crossOrigin = 'anonymous'
+  image.src = url
+  await image.decode()
+  return image
+}
+
+export async function fabricColoursOf(path: string, url: string): Promise<ColourShare[]> {
+  const known = fabricCache.get(path)
+  if (known) return known
+  const image = await loadImage(url)
+  const colours = mainColours(pixelsOf(image, image.naturalWidth, image.naturalHeight))
+  fabricCache.set(path, colours)
+  return colours
+}
+
 export function useFabricColours(path: string | null, url: string | null): FabricColours {
   const [loaded, setLoaded] = useState<{ path: string; colours: ColourShare[] | 'error' } | null>(null)
 
   useEffect(() => {
     if (!path || !url || fabricCache.has(path)) return
     let cancelled = false
-    const image = new Image()
-    image.crossOrigin = 'anonymous'
-    image.src = url
-    image.decode()
-      .then(() => {
-        const colours = mainColours(pixelsOf(image, image.naturalWidth, image.naturalHeight))
-        fabricCache.set(path, colours)
-        if (!cancelled) setLoaded({ path, colours })
-      })
+    fabricColoursOf(path, url)
+      .then(colours => { if (!cancelled) setLoaded({ path, colours }) })
       .catch(() => { if (!cancelled) setLoaded({ path, colours: 'error' }) })
     return () => { cancelled = true }
   }, [path, url])
