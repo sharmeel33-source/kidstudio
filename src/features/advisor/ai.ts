@@ -18,7 +18,7 @@ export const AI_MESSAGES: Record<string, string> = {
 
 export interface AiImage { mime_type: 'image/jpeg'; data: string }
 
-export type AiReply<T> = { ok: true; result: T } | { ok: false; message: string }
+export type AiReply<T> = { ok: true; result: T } | { ok: false; code: string; message: string }
 
 export async function askAdvisor<T>(
   kind: string,
@@ -26,7 +26,7 @@ export async function askAdvisor<T>(
   images: AiImage[],
   result: z.ZodType<T>,
 ): Promise<AiReply<T>> {
-  const fail = (code = 'failed') => ({ ok: false as const, message: AI_MESSAGES[code] ?? AI_MESSAGES.failed })
+  const fail = (code = 'failed') => ({ ok: false as const, code, message: AI_MESSAGES[code] ?? AI_MESSAGES.failed })
   try {
     const { data, error } = await supabase.functions.invoke('ai-advisor', { body: { kind, facts, images } })
     if (error) {
@@ -131,4 +131,15 @@ export const hasAiConsent = () => {
 
 export const giveAiConsent = () => {
   try { localStorage.setItem(CONSENT_KEY, 'yes') } catch { /* private mode: ask again next time */ }
+}
+
+// a label shows more than a fabric does, so it is asked about separately
+const LABEL_CONSENT_KEY = 'kidstudio.ai-consent-label.1'
+
+export const hasLabelConsent = () => {
+  try { return localStorage.getItem(LABEL_CONSENT_KEY) === 'yes' } catch { return false }
+}
+
+export const giveLabelConsent = () => {
+  try { localStorage.setItem(LABEL_CONSENT_KEY, 'yes') } catch { /* private mode: ask again next time */ }
 }

@@ -57,5 +57,9 @@ export function useFabrics() {
     }
   }
 
-  return { fabrics, loading, refetch: fetchFabrics, deleteFabric }
+  /** shows a saved change without loading the whole library again */
+  const patchFabric = (id: string, changes: Partial<Fabric>) =>
+    setFabrics(prev => prev.map(f => (f.id === id ? { ...f, ...changes } : f)))
+
+  return { fabrics, loading, refetch: fetchFabrics, deleteFabric, patchFabric }
 }

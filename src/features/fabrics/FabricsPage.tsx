@@ -10,7 +10,7 @@ import FabricDetailsDialog from './FabricDetailsDialog'
 import type { FabricWithUrl } from '@/types/database'
 
 export default function FabricsPage() {
-  const { fabrics, loading, refetch, deleteFabric } = useFabrics()
+  const { fabrics, loading, refetch, deleteFabric, patchFabric } = useFabrics()
   /** null = closed; fabric null = adding a new one */
   const [editing, setEditing] = useState<{ fabric: FabricWithUrl | null } | null>(null)
   const [viewing, setViewing] = useState<FabricWithUrl | null>(null)
@@ -71,6 +71,10 @@ export default function FabricsPage() {
           fabric={viewing}
           fabrics={fabrics}
           onOpenFabric={setViewing}
+          onDetailsSaved={changes => {
+            patchFabric(viewing.id, changes)
+            setViewing(current => current && { ...current, ...changes })
+          }}
           onClose={() => setViewing(null)}
           onEdit={() => { setViewing(null); setEditing({ fabric: viewing }) }}
         />

@@ -94,6 +94,14 @@ export async function saveFabric(request: SaveRequest): Promise<void> {
   }
 }
 
+/** Saves some of the supplier details, leaving everything else alone. */
+export async function saveFabricDetails(id: string, changes: Partial<FabricDetails>): Promise<void> {
+  const { error } = await supabase.from('fabrics')
+    .update({ ...changes, updated_at: new Date().toISOString() } as never)
+    .eq('id', id)
+  if (error) throw error
+}
+
 export async function removeFabric(fabric: Fabric): Promise<void> {
   const { error } = await supabase.from('fabrics').delete().eq('id', fabric.id)
   if (error) throw error
