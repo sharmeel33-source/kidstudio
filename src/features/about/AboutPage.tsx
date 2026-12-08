@@ -40,6 +40,22 @@ export default function AboutPage() {
           </a>
           , modified.
         </p>
+        <p
+          className="text-sm leading-relaxed"
+          style={{ fontFamily: 'var(--font-sans)', color: 'var(--color-text-muted)' }}
+        >
+          Built with Llama. The backup AI advisor can use Llama 4, licensed under the{' '}
+          <a
+            className={linkClass}
+            style={linkStyle}
+            href="https://github.com/meta-llama/llama-models/blob/main/models/llama4/LICENSE"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Llama 4 Community License
+          </a>
+          , Copyright © Meta Platforms, Inc. All Rights Reserved.
+        </p>
       </Card>
     </>
   )

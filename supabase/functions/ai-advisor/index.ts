@@ -1,14 +1,22 @@
 /**
  * KIDSTUDIO AI advisor — Supabase Edge Function.
  *
- * The only place that talks to Google Gemini. The API key is read from the
- * Supabase secret GEMINI_API_KEY and never reaches the app.
+ * The only place that talks to the AI services: Google Gemini first, then
+ * Cloudflare Workers AI as the backup. Keys are read from Supabase secrets and
+ * never reach the app:
+ *   GEMINI_API_KEY, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN
  *
  * Kept in ONE file so it can be pasted into the Supabase dashboard editor.
  * Prompts live here, so the app cannot use this function as a general AI proxy.
  *
- * Optional secrets: GEMINI_MODEL, GEMINI_FALLBACK_MODEL, AI_DAILY_LIMIT
- * (per user), AI_TOTAL_DAILY_LIMIT (everyone together).
+ * Optional secrets: GEMINI_MODEL (tried first), GEMINI_FALLBACK_MODEL,
+ * CLOUDFLARE_MODEL, AI_DAILY_LIMIT (per user), AI_TOTAL_DAILY_LIMIT (everyone
+ * together).
+ *
+ * TEMPORARY test switch: set the secret AI_BACKUP_ONLY to "yes" to skip Gemini
+ * and saved answers, and log what the backup sees in the pictures. Only someone
+ * with access to the Supabase project can set it. It affects every user while
+ * on, so delete it after testing.
  */
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
@@ -21,7 +29,10 @@ const CORS = {
 const MAX_FACTS_CHARS = 12_000
 const MAX_IMAGE_CHARS = 1_500_000 // base64, about 1 MB of picture
 const MAX_IMAGES = 2
-const MODEL_TIMEOUT_MS = 9_000 // a slow model gives way to the fallback
+const MODEL_TIMEOUT_MS = 20_000 // longest wait for one model
+const REQUEST_BUDGET_MS = 47_000 // longest wait for all of them together
+const BACKUP_RESERVE_MS = 16_000 // kept back so the backup always gets a turn
+const MIN_ATTEMPT_MS = 3_000 // not worth starting with less than this
 
 type Facts = Record<string, unknown>
 
@@ -42,10 +53,11 @@ const idsOf = (facts: Facts): string[] =>
 
 const KINDS: Record<string, Kind> = {
   logo: {
-    version: 1,
+    version: 2,
     instruction: [
       "You advise the owner of a small boys' shirt business on placing their logo.",
       'You get the logo picture, then the fabric picture, then facts and a list of options already checked by software.',
+      'The plain background behind the logo is only there so you can see it; it is not part of the logo.',
       'Pick the 2 or 3 best options, best first, preferring ones that differ from each other.',
       'For each, give one or two short sentences in plain English saying why it suits this logo and fabric.',
       'Never mention sizes, distances, measurements or any units. Do not promise how a factory will produce it.',
@@ -104,45 +116,156 @@ class AiError extends Error {
   }
 }
 
-async function askGemini(key: string, model: string, kind: Kind, schema: object, facts: string, images: Image[]) {
-  const response = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
-    method: 'POST',
-    headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json', 'Api-Revision': '2026-05-20' },
-    signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
-    body: JSON.stringify({
-      model,
-      store: false, // Google does not keep the request for later retrieval
-      system_instruction: kind.instruction,
-      input: [
-        ...images.map(image => ({ type: 'image', ...image })),
-        { type: 'text', text: facts },
-      ],
-      response_format: { type: 'text', mime_type: 'application/json', schema },
-    }),
-  })
+/** One question, in a form every provider understands. */
+interface Ask {
+  instruction: string
+  text: string
+  images: Image[]
+  /** the shape of the answer, or null for ordinary words */
+  schema: object | null
+}
 
-  if (!response.ok) {
-    const detail = (await response.text()).slice(0, 500)
-    const reason = `${response.status} ${detail}`
-    if (response.status === 429 || response.status === 503) throw new AiError('busy', reason)
-    if (response.status === 401 || response.status === 403 || /api[ _]?key/i.test(detail)) {
-      throw new AiError('not_set_up', reason)
-    }
-    throw new AiError('failed', reason)
+/** To swap or add an AI service, write one of these. */
+interface Provider {
+  vendor: 'gemini' | 'cloudflare'
+  model: string
+  /** returns the model's words, or an already-parsed answer */
+  ask: (question: Ask, timeoutMs: number) => Promise<unknown>
+}
+
+async function post(url: string, headers: Record<string, string>, body: object, timeoutMs: number) {
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(timeoutMs),
+    body: JSON.stringify(body),
+  })
+  if (response.ok) return await response.json()
+
+  const detail = (await response.text()).slice(0, 500)
+  const reason = `${response.status} ${detail}`
+  if (response.status === 429 || response.status === 503) throw new AiError('busy', reason)
+  if (response.status === 401 || response.status === 403 || /api[ _]?key/i.test(detail)) {
+    throw new AiError('not_set_up', reason)
+  }
+  throw new AiError('failed', reason)
+}
+
+const gemini = (key: string, model: string): Provider => ({
+  vendor: 'gemini',
+  model,
+  ask: async ({ instruction, text, images, schema }, timeoutMs) => {
+    const body = await post(
+      'https://generativelanguage.googleapis.com/v1beta/interactions',
+      { 'x-goog-api-key': key, 'Api-Revision': '2026-05-20' },
+      {
+        model,
+        store: false, // Google does not keep the request for later retrieval
+        system_instruction: instruction,
+        input: [
+          ...images.map(image => ({ type: 'image', ...image })),
+          { type: 'text', text },
+        ],
+        ...(schema && { response_format: { type: 'text', mime_type: 'application/json', schema } }),
+      },
+      timeoutMs,
+    )
+    return (body.steps ?? [])
+      .filter((step: { type?: string }) => step.type === 'model_output')
+      .flatMap((step: { content?: { type?: string; text?: string }[] }) => step.content ?? [])
+      .filter((part: { type?: string }) => part.type === 'text')
+      .map((part: { text?: string }) => part.text ?? '')
+      .join('')
+  },
+})
+
+const cloudflare = (account: string, token: string, model: string): Provider => ({
+  vendor: 'cloudflare',
+  model,
+  ask: async ({ instruction, text, images, schema }, timeoutMs) => {
+    // the two model families want the answer's shape and length named differently
+    const options = model.includes('qwen')
+      ? {
+        max_completion_tokens: 1000,
+        chat_template_kwargs: { enable_thinking: false }, // faster and cheaper
+        ...(schema && { response_format: { type: 'json_schema', json_schema: { name: 'answer', schema } } }),
+      }
+      : { max_tokens: 1000, ...(schema && { guided_json: schema }) }
+
+    const body = await post(
+      `https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/${model}`,
+      { Authorization: `Bearer ${token}` },
+      {
+        messages: [
+          { role: 'system', content: schema ? `${instruction} Reply with JSON only.` : instruction },
+          {
+            role: 'user',
+            content: [
+              ...images.map(image => ({
+                type: 'image_url',
+                image_url: { url: `data:${image.mime_type};base64,${image.data}` },
+              })),
+              { type: 'text', text },
+            ],
+          },
+        ],
+        ...options,
+      },
+      timeoutMs,
+    )
+    return body.result?.choices?.[0]?.message?.content ?? body.result?.response ?? ''
+  },
+})
+
+/** The models to try, in order. */
+function providers(): Provider[] {
+  const list: Provider[] = []
+
+  const key = Deno.env.get('GEMINI_API_KEY')
+  if (key) {
+    list.push(
+      gemini(key, Deno.env.get('GEMINI_MODEL') ?? 'gemini-3.5-flash-lite'),
+      gemini(key, Deno.env.get('GEMINI_FALLBACK_MODEL') ?? 'gemini-3.8-flash'),
+    )
   }
 
-  const body = await response.json()
-  const text = (body.steps ?? [])
-    .filter((step: { type?: string }) => step.type === 'model_output')
-    .flatMap((step: { content?: { type?: string; text?: string }[] }) => step.content ?? [])
-    .filter((part: { type?: string }) => part.type === 'text')
-    .map((part: { text?: string }) => part.text ?? '')
-    .join('')
+  const account = Deno.env.get('CLOUDFLARE_ACCOUNT_ID')
+  const token = Deno.env.get('CLOUDFLARE_API_TOKEN')
+  if (account && token) {
+    const models = new Set([
+      Deno.env.get('CLOUDFLARE_MODEL') ?? '@cf/qwen/qwen3.8-27b',
+      '@cf/meta/llama-4-scout-17b-16e-instruct',
+    ])
+    for (const model of models) list.push(cloudflare(account, token, model))
+  }
+  return list
+}
+
+/** The model's words as data. */
+function readAnswer(raw: unknown): unknown {
+  if (raw && typeof raw === 'object') return raw
+  const text = String(raw ?? '').trim().replace(/^```(?:json)?\s*|\s*```$/g, '')
   if (!text) throw new AiError('failed', 'The model returned no text.')
   try {
     return JSON.parse(text) as unknown
   } catch {
     throw new AiError('failed', 'The model did not return JSON.')
+  }
+}
+
+/** Testing only: does the model really see the pictures? Its description goes to the logs. */
+async function logPictureCheck(provider: Provider, images: Image[], timeoutMs: number) {
+  if (!images.length || timeoutMs < MIN_ATTEMPT_MS) return
+  try {
+    const seen = await provider.ask({
+      instruction: 'Describe only what you can see. If you received no picture, say so.',
+      text: 'In one short sentence each, describe every picture: its shapes, colours and any writing.',
+      images,
+      schema: null,
+    }, timeoutMs)
+    console.log(`picture check, ${provider.model}: ${String(seen).replace(/\s+/g, ' ').slice(0, 400)}`)
+  } catch (error) {
+    console.error(`picture check, ${provider.model} failed: ${forLog((error as Error).message)}`)
   }
 }
 
@@ -165,6 +288,8 @@ const reply = (body: object, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
 
 async function handle(request: Request): Promise<Response> {
+  const deadline = Date.now() + REQUEST_BUDGET_MS
+  const testingBackup = Deno.env.get('AI_BACKUP_ONLY') === 'yes'
   const db = createClient(Deno.env.get('SUPABASE_URL')!, secretKey(), { auth: { persistSession: false } })
 
   // only signed-in users of this app
@@ -191,13 +316,14 @@ async function handle(request: Request): Promise<Response> {
     console.error('ai_cache', saved.error.message)
     return reply({ ok: false, code: 'not_set_up' })
   }
-  if (saved.data) {
+  if (saved.data && !testingBackup) {
     console.log(`saved answer reused, first given by ${saved.data.model}`)
     return reply({ ok: true, result: saved.data.result, cached: true })
   }
 
-  const apiKey = Deno.env.get('GEMINI_API_KEY')
-  if (!apiKey) return reply({ ok: false, code: 'not_set_up' })
+  const chain = providers().filter(p => !testingBackup || p.vendor === 'cloudflare')
+  if (testingBackup) console.log('TEST MODE: AI_BACKUP_ONLY is on, so only the backup is used')
+  if (!chain.length) return reply({ ok: false, code: 'not_set_up' })
 
   const taken = await db.rpc('ai_take_usage', {
     p_user: user.id,
@@ -210,31 +336,42 @@ async function handle(request: Request): Promise<Response> {
   }
   if (taken.data < 0) return reply({ ok: false, code: 'limit' })
 
-  const models = [
-    Deno.env.get('GEMINI_MODEL') ?? 'gemini-3.8-flash',
-    Deno.env.get('GEMINI_FALLBACK_MODEL') ?? 'gemini-3.5-flash-lite',
-  ]
-  let code: 'not_set_up' | 'busy' | 'failed' = 'failed'
-  for (const model of models) {
+  const question: Ask = { instruction: kind.instruction, text: factsText, images, schema }
+  const hasBackup = chain.some(p => p.vendor === 'cloudflare')
+  const rejected = new Set<Provider['vendor']>() // services that refused our key
+  const codes: AiError['code'][] = []
+
+  for (const provider of chain) {
+    const { model, vendor } = provider
+    if (rejected.has(vendor)) continue
+    const reserve = vendor === 'gemini' && hasBackup ? BACKUP_RESERVE_MS : 0
+    const timeoutMs = Math.min(MODEL_TIMEOUT_MS, deadline - Date.now() - reserve)
+    if (timeoutMs < MIN_ATTEMPT_MS) continue
+
     const started = Date.now()
     try {
-      const result = kind.clean(await askGemini(apiKey, model, kind, schema, factsText, images), facts)
+      const result = kind.clean(readAnswer(await provider.ask(question, timeoutMs)), facts)
       if (!result) throw new AiError('failed', 'The answer did not match what was asked.')
-      const stored = await db.from('ai_cache')
-        .upsert({ user_id: user.id, kind: body.kind, key, result, model })
-      if (stored.error) console.error('ai_cache', stored.error.message)
       console.log(`answered by ${model} in ${Date.now() - started} ms`)
+      if (testingBackup) {
+        await logPictureCheck(provider, images, Math.min(MODEL_TIMEOUT_MS, deadline - Date.now()))
+      } else {
+        const stored = await db.from('ai_cache')
+          .upsert({ user_id: user.id, kind: body.kind, key, result, model })
+        if (stored.error) console.error('ai_cache', stored.error.message)
+      }
       return reply({ ok: true, result, cached: false, remaining: taken.data })
     } catch (error) {
       const timedOut = (error as Error).name === 'TimeoutError'
-      code = error instanceof AiError ? error.code : timedOut ? 'busy' : 'failed'
+      const code = error instanceof AiError ? error.code : timedOut ? 'busy' : 'failed'
+      codes.push(code)
       const reason = timedOut ? 'timed out' : forLog((error as Error).message)
       console.error(`${model} failed after ${Date.now() - started} ms: ${reason}`)
-      if (code === 'not_set_up') break // the same key would fail again
+      if (code === 'not_set_up') rejected.add(vendor)
     }
   }
   await db.rpc('ai_refund_usage', { p_user: user.id })
-  return reply({ ok: false, code })
+  return reply({ ok: false, code: codes.includes('busy') ? 'busy' : codes[0] ?? 'failed' })
 }
 
 Deno.serve(async request => {
