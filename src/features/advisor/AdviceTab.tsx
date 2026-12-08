@@ -1,4 +1,4 @@
-/** "Ready for factory?" checklist and colour matching for the open design. */
+/** "Ready for factory?" checklist and fabric colours for the open design. */
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, CheckCircle2, XCircle } from 'lucide-react'
@@ -30,8 +30,6 @@ interface Props {
   frames: ShirtFrames
   /** what is actually on the shirt: the patch, or the logo */
   outerOf: (placement: Placement) => Box
-  buttonColour: string | null
-  onButtonColour: (hex: string | null) => void
   onWidth: (placementId: string, width_mm: number) => void
 }
 
@@ -100,7 +98,7 @@ const ICONS = {
 }
 
 export default function AdviceTab(props: Props) {
-  const { designName, fabric, placements, logos, buttonColour, onButtonColour, onWidth } = props
+  const { designName, fabric, placements, logos, onWidth } = props
   const { standards, loading, error } = useStandards()
   const [chosenSize, setChosenSize] = useState<string | null>(null)
   const fabricColours = useFabricColours(fabric?.storage_path ?? null, fabric?.imageUrl ?? null)
@@ -193,9 +191,7 @@ export default function AdviceTab(props: Props) {
         Automatic checks using rules of thumb. Your factory has the final say.
       </p>
 
-      {fabric && (
-        <ColourPalette colours={fabricColours} buttonColour={buttonColour} onButtonColour={onButtonColour} />
-      )}
+      {fabric && <ColourPalette colours={fabricColours} />}
     </div>
   )
 }

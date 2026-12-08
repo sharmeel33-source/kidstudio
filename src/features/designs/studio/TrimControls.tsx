@@ -1,5 +1,5 @@
 /** Pockets and buttons of the shirt being designed. */
-import { ZoomIn } from 'lucide-react'
+import { Sparkles, ZoomIn } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { colourName, toHex } from '@/features/advisor/colour'
@@ -19,11 +19,12 @@ interface Props {
   onTrims: (trims: Trims) => void
   fabric: FabricWithUrl | null
   onLook: (what: 'buttons' | 'pocket') => void
+  onSuggestColours: () => void
 }
 
 interface Swatch { name: string; hex: string }
 
-export default function TrimControls({ trims, onTrims, fabric, onLook }: Props) {
+export default function TrimControls({ trims, onTrims, fabric, onLook, onSuggestColours }: Props) {
   const colours = useFabricColours(fabric?.storage_path ?? null, fabric?.imageUrl ?? null)
   const fromFabric: Swatch[] = Array.isArray(colours)
     ? colours.map(c => ({ name: colourName(c.rgb), hex: toHex(c.rgb) }))
@@ -75,6 +76,15 @@ export default function TrimControls({ trims, onTrims, fabric, onLook }: Props) 
       )}
 
       <SectionTitle>Buttons</SectionTitle>
+      {fabric && (
+        <button
+          type="button"
+          onClick={onSuggestColours}
+          className="flex min-h-[44px] items-center gap-2 self-start text-sm font-medium text-accent underline"
+        >
+          <Sparkles size={16} /> Suggest button colours
+        </button>
+      )}
       <ColourChoice
         label="Colour"
         auto="Original"

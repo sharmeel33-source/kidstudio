@@ -19,10 +19,12 @@ interface Props {
   onTrims: (trims: Trims) => void
   /** turn the 3D view to look closely */
   onLook: (what: 'buttons' | 'pocket') => void
+  /** opens the button and colour advisor */
+  onSuggestColours: () => void
 }
 
 export default function ShirtTab({
-  shirt, onShirt, fabrics, fabricsLoading, fabricId, onFabric, trims, onTrims, onLook,
+  shirt, onShirt, fabrics, fabricsLoading, fabricId, onFabric, trims, onTrims, onLook, onSuggestColours,
 }: Props) {
   return (
     <div className="flex flex-col gap-3">
@@ -89,6 +91,7 @@ export default function ShirtTab({
         onTrims={onTrims}
         fabric={fabrics.find(f => f.id === fabricId) ?? null}
         onLook={onLook}
+        onSuggestColours={onSuggestColours}
       />
     </div>
   )
