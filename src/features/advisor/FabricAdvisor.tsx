@@ -6,12 +6,12 @@ import { Button } from '@/components/ui/button'
 import { SectionTitle } from '@/features/designs/studio/controls'
 import { COLLAR_OPTIONS, SLEEVE_OPTIONS } from '@/features/garments/boys-shirt/config'
 import type { FabricWithUrl } from '@/types/database'
-import { aiImage, askAdvisor, hasAiConsent, withoutMeasurements } from './ai'
+import { aiImage, aiSheet, askAdvisor, hasAiConsent, withoutMeasurements } from './ai'
 import AiConsentDialog from './AiConsentDialog'
 import { colourName, type ColourShare } from './colour'
 import {
-  GARMENT_IDEAS, POCKET_CHOICES, pairings, patternSize, ruleStyle, shirtStyleSchema, styleLabel,
-  type Partner, type ShirtStyle,
+  GARMENT_IDEAS, PAIRING_USES, POCKET_CHOICES, pairingUseSchema, patternSize, ruleStyle, shirtStyleSchema,
+  SHORTLIST, shortlist, styleLabel, type PairingUse, type ShirtStyle,
 } from './fabric'
 import { fabricColoursOf, loadImage } from './pictures'
 
@@ -30,14 +30,16 @@ const pick = z.object({ id: z.string(), reason: z.string() })
 const answerSchema = z.object({
   garments: z.array(pick),
   style: shirtStyleSchema.extend({ reason: z.string() }),
-  partners: z.array(pick).default([]),
+  // only the fabrics the AI rated a good match
+  partners: z.array(pick.extend({ use: pairingUseSchema })).default([]),
 })
 
 interface Shown {
   fromAi: boolean
   garments: { id: string; reason: string }[]
   style: ShirtStyle & { reason: string }
-  partners: Partner[]
+  /** null = the AI has not judged them */
+  partners: { id: string; use: PairingUse; reason: string }[] | null
 }
 
 /** The most other fabrics whose colours are compared. */
@@ -74,42 +76,41 @@ export default function FabricAdvisor({ fabric, fabrics, styleActions, onOpenFab
       )
       const looks = others.filter(o => o !== null)
       // a steady order, so the same question finds the saved answer
-      const candidates = pairings({ plain: fabric.is_plain, colours }, looks)
-        .sort((a, b) => a.id.localeCompare(b.id))
-      const byRules: Shown = {
+      const candidates = shortlist({ plain: fabric.is_plain, colours }, looks)
+        .sort((a, b) => a.localeCompare(b))
+        .map(id => ({ fabric: fabrics.find(f => f.id === id)!, colours: looks.find(l => l.id === id)!.colours }))
+      setShown({
         fromAi: false,
         garments: [],
         style: ruleStyle(colours, fabric.is_plain),
-        partners: pairings({ plain: fabric.is_plain, colours }, looks, 3),
-      }
-      setShown(byRules)
+        partners: null,
+      })
       if (!useAi) return
 
       const picture = await loadImage(fabric.imageUrl)
-      // no supplier, reference number or measurements are sent
-      const facts = {
+      const thumbnails = await Promise.all(candidates.map(c => loadImage(c.fabric.imageUrl!)))
+      // no names of other fabrics, suppliers, reference numbers or measurements are sent
+      const describe = (f: FabricWithUrl, found: ColourShare[]) => ({
         // changes when the fabric picture does
-        picture: fabric.storage_path.split('/').pop(),
-        fabric: {
-          name: fabric.name,
-          plain: fabric.is_plain,
-          pattern_size: patternSize(fabric),
-          colours: colourFacts(colours),
-          composition: fabric.composition,
-          gsm: fabric.gsm,
-          yarn_count: fabric.yarn_count,
-        },
+        picture: f.storage_path.split('/').pop()!.split('-')[0],
+        plain: f.is_plain,
+        pattern_size: patternSize(f),
+        colours: colourFacts(found),
+        composition: f.composition,
+        gsm: f.gsm,
+      })
+      const facts = {
+        fabric: { ...describe(fabric, colours), name: fabric.name, yarn_count: fabric.yarn_count },
         garments: GARMENT_IDEAS.map(({ id, label }) => ({ id, label })),
         sleeves: choices(SLEEVE_OPTIONS),
         collars: choices(COLLAR_OPTIONS),
         pockets: choices(POCKET_CHOICES),
-        partners: candidates.map((candidate, i) => {
-          const other = looks.find(l => l.id === candidate.id)!
-          return { id: `p${i + 1}`, plain: other.plain, colours: colourFacts(other.colours) }
-        }),
+        uses: choices(PAIRING_USES),
+        partners: candidates.map((c, i) => ({ id: `p${i + 1}`, ...describe(c.fabric, c.colours) })),
       }
       const reply = await askAdvisor('fabric', facts, [
         aiImage(picture, picture.naturalWidth, picture.naturalHeight),
+        ...(thumbnails.length ? [aiSheet(thumbnails)] : []),
       ], answerSchema)
       if (!reply.ok) { setMessage(reply.message); return }
 
@@ -120,7 +121,7 @@ export default function FabricAdvisor({ fabric, fabrics, styleActions, onOpenFab
         style: { ...style, reason: withoutMeasurements(style.reason) },
         partners: partners.flatMap(p => {
           const candidate = candidates[Number(p.id.slice(1)) - 1]
-          return candidate ? [{ id: candidate.id, reason: withoutMeasurements(p.reason) }] : []
+          return candidate ? [{ id: candidate.fabric.id, use: p.use, reason: withoutMeasurements(p.reason) }] : []
         }),
       })
     } catch {
@@ -179,15 +180,21 @@ export default function FabricAdvisor({ fabric, fabrics, styleActions, onOpenFab
           </div>
 
           <h3 className="font-sans text-sm font-semibold text-text">Pairs well with</h3>
-          {shown.partners.length === 0 && (
+          {fabrics.length < 2 ? (
+            <p className="text-sm text-text-muted">Add more fabrics to your library to see pairings.</p>
+          ) : !shown.partners ? (
             <p className="text-sm text-text-muted">
-              {fabrics.length < 2
-                ? 'Add more fabrics to your library to see pairings.'
-                : 'None of your other fabrics stands out as a partner.'}
+              {thinking ? 'Comparing your fabrics…' : 'Pairing advice needs the AI.'}
+            </p>
+          ) : shown.partners.length === 0 ? (
+            <p className="text-sm text-text-muted">No good match in your library yet.</p>
+          ) : (
+            <p className="text-xs text-text-muted">
+              Ideas only: the app cannot yet show two fabrics together.
             </p>
           )}
           <ul className="flex flex-col gap-2">
-            {shown.partners.map(partner => {
+            {shown.partners?.map(partner => {
               const other = fabrics.find(f => f.id === partner.id)
               if (!other) return null
               const row = (
@@ -197,6 +204,7 @@ export default function FabricAdvisor({ fabric, fabrics, styleActions, onOpenFab
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium text-text">{other.name}</span>
+                    <span className="block text-xs font-semibold text-text">{PAIRING_USES[partner.use].label}</span>
                     <span className="block text-xs text-text-muted">{partner.reason}</span>
                   </span>
                 </>
@@ -222,8 +230,8 @@ export default function FabricAdvisor({ fabric, fabrics, styleActions, onOpenFab
       )}
 
       <p className="text-xs text-text-muted">
-        Suggestions only, and they can be wrong. The fabric picture and some of its details are sent to
-        Google’s or Cloudflare’s AI.
+        Suggestions only, and they can be wrong. Pictures and some details of this fabric, and of up to
+        {' '}{SHORTLIST} others from your library, are sent to Google’s or Cloudflare’s AI.
       </p>
 
       <AiConsentDialog open={asking} onOpenChange={setAsking} onChoose={suggest} />

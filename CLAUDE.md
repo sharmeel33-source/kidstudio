@@ -178,9 +178,12 @@ server. Commit and push after each stage.
   when the function needs redeploying.
 
 ### Stage 2 progress
-1. Fabric advisor: built (Fabrics page and studio Advice tab), `kind: 'fabric'` in the
-  function. Awaiting my test after redeploying. No SQL. Rules and lists:
-  `src/features/advisor/fabric.ts`.
+1. Fabric advisor: built and tested (Fabrics page and studio Advice tab), `kind: 'fabric'`
+  in the function. No SQL. Rules and lists: `src/features/advisor/fabric.ts`.
+  Pairings: at most 5 candidates, sent as one sheet of 256 px thumbnails (keeps every
+  request to two pictures for the Cloudflare backup). Only pairs the AI rates "good" are
+  shown, each with a use; "no good match" is a normal answer. Without the AI no pairs
+  are shown.
 
 ### 3D shirt (modular model)
 - `public/models/boys-shirt.glb`, built by `model-source/build_shirt.py` from

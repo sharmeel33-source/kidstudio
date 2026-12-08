@@ -93,58 +93,56 @@ export function patternSize(fabric: Fabric): 'small' | 'medium' | 'large' | null
   return repeat < SMALL_REPEAT_CM ? 'small' : repeat < MEDIUM_REPEAT_CM ? 'medium' : 'large'
 }
 
+/** What a partner fabric could be used for. The AI picks from these. */
+export const PAIRING_USES = {
+  contrast_collar_cuffs: { label: 'Contrast collar and cuffs' },
+  contrast_pocket: { label: 'Contrast pocket or placket' },
+  coord_shorts: { label: 'Matching shorts for a co-ord set' },
+  coord_trousers: { label: 'Matching trousers for a co-ord set' },
+  layer_jacket: { label: 'A jacket to wear over it' },
+} as const
+
+export type PairingUse = keyof typeof PAIRING_USES
+
+export const pairingUseSchema = z.enum(keys<PairingUse>(PAIRING_USES))
+
 export interface Look {
   plain: boolean
   colours: ColourShare[]
 }
 
-export interface Partner {
-  id: string
-  reason: string
-}
+/** The most other fabrics whose pictures are sent to the AI. */
+export const SHORTLIST = 5
 
 const NEUTRALS = new Set(['White', 'Off-white', 'Cream', 'Beige', 'Light grey', 'Grey', 'Charcoal', 'Black', 'Navy'])
 const SAME_COLOUR = 18
 /** Smaller patches of colour than this are not noticed. */
 const NOTICED = 0.1
 
-function score(fabric: Look, other: Look): { points: number; reason: string } {
+/** How promising another fabric is, from colours alone. */
+function promise(fabric: Look, other: Look): number {
   const noticed = (look: Look) => look.colours.filter(c => c.share >= NOTICED)
-  const shared = noticed(other).find(o => noticed(fabric).some(f => difference(f.rgb, o.rgb) < SAME_COLOUR))
+  const shared = noticed(other).some(o => noticed(fabric).some(f => difference(f.rgb, o.rgb) < SAME_COLOUR))
   const busy = (look: Look) => !look.plain && isBusy(look.colours)
 
-  let points = 0
-  const reasons: string[] = []
-  if (shared) {
-    points += 3
-    reasons.push(`shares its ${colourName(shared.rgb).toLowerCase()}`)
-  }
-  if (!fabric.plain && other.plain) {
-    points += 2
-    reasons.push('a plain partner for the pattern')
-  }
-  if (fabric.plain && !other.plain && shared) {
-    points += 2
-    reasons.push('its pattern picks up this colour')
-  }
+  let points = shared ? 3 : 0
+  if (!fabric.plain && other.plain) points += 2
+  if (fabric.plain && !other.plain && shared) points += 2
   const main = other.colours[0]
-  if (main && NEUTRALS.has(colourName(main.rgb))) {
-    points += 1
-    reasons.push('a neutral that goes with most things')
-  }
+  if (main && NEUTRALS.has(colourName(main.rgb))) points += 1
   // two strong patterns fight each other
   if (busy(fabric) && busy(other)) points -= 6
-
-  const reason = reasons.join(', ')
-  return { points, reason: reason ? `${reason[0].toUpperCase()}${reason.slice(1)}.` : '' }
+  return points
 }
 
-/** Fabrics from the library that could go with this one, best first. */
-export function pairings(fabric: Look, others: (Look & { id: string })[], count = 6): Partner[] {
+/**
+ * Which fabrics to show the AI, most promising first. This does not say that
+ * they go together: only the AI, seeing them, decides that.
+ */
+export function shortlist(fabric: Look, others: (Look & { id: string })[]): string[] {
   return others
-    .map(other => ({ id: other.id, ...score(fabric, other) }))
-    .filter(scored => scored.points > 0)
+    .map(other => ({ id: other.id, points: promise(fabric, other) }))
     .sort((a, b) => b.points - a.points)
-    .slice(0, count)
-    .map(({ id, reason }) => ({ id, reason }))
+    .slice(0, SHORTLIST)
+    .map(other => other.id)
 }
