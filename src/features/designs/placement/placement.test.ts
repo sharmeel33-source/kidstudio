@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { buildShirtFrames, POSITIONS, startingPlace, type Position } from '@/features/garments/boys-shirt/placement'
+import { abovePocket, buildShirtFrames, POSITIONS, startingPlace, withPockets, type Position } from '@/features/garments/boys-shirt/placement'
 import { locate, surfaceAt, type MeshData } from '@/features/garments/surface'
 import { DEFAULT_REFERENCES, fit, insideBox, logoUvMatrix, offsets, type Box } from './measure'
 
@@ -142,5 +142,35 @@ describe('logo mapping', () => {
     expect(apply(logoUvMatrix(turned, 0, 0), 100, 90)).toEqual([expect.closeTo(1), expect.closeTo(0.5)])
     expect(insideBox(turned, 100, 89)).toBe(true)
     expect(insideBox(turned, 139, 50)).toBe(false)
+  })
+})
+
+describe('pockets on the real model', () => {
+  const dressed = (style: 'plain' | 'flap') => withPockets(frames, model, 2, style)
+  const square = (x: number, y: number, size: number): Box => ({ x_mm: x, y_mm: y, width_mm: size, height_mm: size, rotation_deg: 0 })
+
+  it.each(['plain', 'flap'] as const)('starts a chest logo on the %s pocket, and can go above it', style => {
+    const shirt = dressed(style)
+    for (const position of ['left_chest', 'right_chest'] as const) {
+      const on = startingPlace(position, shirt)
+      expect(fit(shirt.front, square(on.x, on.y, on.sizeMm))).toMatchObject({ pocket: 'on', offPanel: false, crossesPlacket: false })
+      const above = abovePocket(position, shirt)!
+      const result = fit(shirt.front, square(above.x, above.y, above.sizeMm))
+      expect(result.pocket).toBeUndefined()
+      expect(result.offPanel).toBe(false)
+    }
+  })
+
+  it('warns when a logo crosses an edge, the flap or the hem', () => {
+    const plain = dressed('plain')
+    const on = startingPlace('left_chest', plain)
+    expect(fit(plain.front, square(on.x + 60, on.y, 50)).pocket).toBe('edge')
+    expect(fit(plain.front, square(on.x, on.y - 60, 40)).pocket).toBe('hem')
+    expect(fit(dressed('flap').front, square(on.x, on.y - 50, 50)).pocket).toBe('flap')
+  })
+
+  it('leaves the shirt as it was without pockets', () => {
+    expect(withPockets(frames, model, 0, 'plain')).toBe(frames)
+    expect(abovePocket('left_chest', frames)).toBeNull()
   })
 })

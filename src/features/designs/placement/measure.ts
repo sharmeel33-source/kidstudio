@@ -163,6 +163,8 @@ export interface Fit {
   offPanel: boolean
   crossesPlacket: boolean
   crossesYokeSeam: boolean
+  /** how the logo meets a pocket; left out when it does not touch one */
+  pocket?: 'on' | 'edge' | 'flap' | 'hem'
 }
 
 const STEPS = 6
@@ -173,6 +175,9 @@ export function fit(frame: AreaFrame, box: Box): Fit {
   let offPanel = false
   let both = false
   const touched = new Set<number>()
+  const pockets = frame.pockets ?? []
+  let samples = 0
+  const hits = { pocket: 0, flap: 0, hem: 0 }
 
   for (let i = 0; i <= STEPS; i++) {
     for (let j = 0; j <= STEPS; j++) {
@@ -187,12 +192,20 @@ export function fit(frame: AreaFrame, box: Box): Fit {
       if (on.length === 0) offPanel = true
       if (on.length > 1) both = true
       on.forEach(k => touched.add(k))
+      samples++
+      for (const key of ['pocket', 'flap', 'hem'] as const) {
+        if (pockets.some(p => p[key] && locate(p[key], x, y))) hits[key]++
+      }
     }
   }
+
+  const pocket = hits.flap ? 'flap' : hits.hem ? 'hem'
+    : hits.pocket === samples ? 'on' : hits.pocket ? 'edge' : undefined
 
   return {
     offPanel,
     crossesPlacket: frame.area === 'front' && both,
     crossesYokeSeam: frame.area === 'back' && touched.size > 1,
+    ...(pocket && { pocket }),
   }
 }

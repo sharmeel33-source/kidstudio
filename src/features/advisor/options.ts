@@ -50,6 +50,8 @@ export interface OptionInput {
   geometry: {
     start: (position: Exclude<Position, 'custom'>) => StartingPlace
     fit: (area: Area, box: Box) => Fit
+    /** the spot above a chest pocket, if there is one */
+    above?: (position: Exclude<Position, 'custom'>) => StartingPlace | null
     /** where a standard's distances put the logo; null if it has none */
     fromStandard: (position: Exclude<Position, 'custom'>, standard: Standard, box: Box) => { x: number; y: number } | null
   }
@@ -124,8 +126,16 @@ function build(input: OptionInput, position: Exclude<Position, 'custom'>, method
     return method === 'woven_patch' ? patchBox(logoBox, patch, reach) : logoBox
   }
 
-  const fit = geometry.fit(start.area, outer(box))
-  if (fit.offPanel || fit.crossesPlacket) return null
+  const cutsPocket = (f: Fit) => !!f.pocket && f.pocket !== 'on'
+  let fit = geometry.fit(start.area, outer(box))
+  // too big for the pocket: try above it, but never move a standard or the user's own spot
+  const above = cutsPocket(fit) && !fromStandard && !samePlace ? geometry.above?.(position) : null
+  if (above) {
+    box.x_mm = above.x
+    box.y_mm = above.y
+    fit = geometry.fit(above.area, outer(box))
+  }
+  if (fit.offPanel || fit.crossesPlacket || cutsPocket(fit)) return null
 
   const background = method === 'woven_patch' ? [{ rgb: fromHex(patch.background), share: 1 }] : fabric
   const after = swapped(logo, swaps)

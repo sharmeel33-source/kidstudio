@@ -76,7 +76,21 @@ export function fitChecks(fit: Fit, area: Area, what: 'logo' | 'patch'): Check[]
   if (fit.crossesYokeSeam) {
     checks.push({ id: 'yoke', level: 'warn', title: `The ${what} crosses the back yoke seam` })
   }
+  const crossing = {
+    edge: `The ${what} crosses a pocket edge`,
+    flap: `The ${what} overlaps the pocket flap`,
+    hem: `The ${what} crosses the folded top of the pocket`,
+  }
+  if (fit.pocket && fit.pocket !== 'on') {
+    checks.push({ id: 'pocket', level: 'warn', title: crossing[fit.pocket], detail: 'Move it or make it smaller.' })
+  }
   if (!checks.length) checks.push({ id: 'seams', level: 'ok', title: 'Clear of seams, placket and edges' })
+  if (fit.pocket === 'on') {
+    checks.push({
+      id: 'pocket', level: 'ok', title: `The ${what} sits on the pocket`,
+      detail: 'Ask your factory how they decorate a pocket.',
+    })
+  }
   return checks
 }
 

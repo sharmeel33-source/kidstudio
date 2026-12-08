@@ -2,7 +2,8 @@ import { useMemo } from 'react'
 import * as THREE from 'three'
 import { useGLTF } from '@react-three/drei'
 import { MODEL_URL, type SleeveOption } from '@/features/garments/boys-shirt/config'
-import { buildShirtFrames } from '@/features/garments/boys-shirt/placement'
+import { buildShirtFrames, withPockets } from '@/features/garments/boys-shirt/placement'
+import type { Trims } from '@/features/garments/boys-shirt/trims'
 import type { MeshData } from '@/features/garments/surface'
 
 function plain(attribute: THREE.BufferAttribute | THREE.InterleavedBufferAttribute): Float32Array {
@@ -13,8 +14,8 @@ function plain(attribute: THREE.BufferAttribute | THREE.InterleavedBufferAttribu
   return out
 }
 
-/** The model's geometry, and the logo areas for the chosen sleeve. Suspends while loading. */
-export function useShirtMeshes(sleeve: SleeveOption) {
+/** The model's geometry, and the logo areas for the chosen shirt. Suspends while loading. */
+export function useShirtMeshes(sleeve: SleeveOption, { pockets, pocketStyle }: Trims) {
   const { scene } = useGLTF(MODEL_URL, false)
 
   const { geometries, meshes } = useMemo(() => {
@@ -36,7 +37,10 @@ export function useShirtMeshes(sleeve: SleeveOption) {
     return { geometries, meshes }
   }, [scene])
 
-  const frames = useMemo(() => buildShirtFrames(meshes, sleeve), [meshes, sleeve])
+  const frames = useMemo(
+    () => withPockets(buildShirtFrames(meshes, sleeve), meshes, pockets, pocketStyle),
+    [meshes, sleeve, pockets, pocketStyle],
+  )
 
   return { geometries, frames }
 }

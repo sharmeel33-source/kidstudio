@@ -30,3 +30,7 @@ dist-ssr
 
 # Blender automatic backups
 *.blend1
+
+# pocket preview renders (remake with model-source/render_pockets.py)
+model-source/previews/pocket-tiles/
+model-source/previews/pockets.html

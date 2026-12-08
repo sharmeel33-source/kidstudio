@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { AREAS, POSITIONS } from '@/features/garments/boys-shirt/placement'
 import { DEFAULT_PATCH, PATCH_SHAPES } from '@/features/logos/effects/patch'
+import { FINISHES, POCKET_STYLES, type Trims } from '@/features/garments/boys-shirt/trims'
 
 export const METHODS = ['embroidery', 'screen_print', 'heat_transfer', 'woven_patch'] as const
 export type Method = (typeof METHODS)[number]
@@ -62,7 +63,34 @@ export const designRowSchema = z.object({
   placements: z.array(placementSchema),
   thumbnail: z.string().nullable(),
   button_colour: hex.nullable().default(null),
+  // designs saved before these existed have no pockets
+  button_finish: z.enum(FINISHES).default('matte'),
+  button_thread_colour: hex.nullable().default(null),
+  pocket_count: z.union([z.literal(0), z.literal(1), z.literal(2)]).default(0),
+  pocket_style: z.enum(POCKET_STYLES).default('plain'),
+  flap_button: z.boolean().default(false),
+  topstitch_colour: hex.nullable().default(null),
   updated_at: z.string(),
 })
 
 export type DesignRow = z.infer<typeof designRowSchema>
+
+export const trimsOf = (row: DesignRow): Trims => ({
+  pockets: row.pocket_count,
+  pocketStyle: row.pocket_style,
+  flapButton: row.flap_button,
+  buttonColour: row.button_colour,
+  buttonFinish: row.button_finish,
+  buttonThread: row.button_thread_colour,
+  topstitch: row.topstitch_colour,
+})
+
+export const trimColumns = (trims: Trims) => ({
+  pocket_count: trims.pockets,
+  pocket_style: trims.pocketStyle,
+  flap_button: trims.flapButton,
+  button_colour: trims.buttonColour,
+  button_finish: trims.buttonFinish,
+  button_thread_colour: trims.buttonThread,
+  topstitch_colour: trims.topstitch,
+})

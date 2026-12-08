@@ -6,7 +6,8 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
-import { startingPlace, type ShirtFrames } from '@/features/garments/boys-shirt/placement'
+import { abovePocket, startingPlace, type ShirtFrames } from '@/features/garments/boys-shirt/placement'
+import { pocketSummary, type Trims } from '@/features/garments/boys-shirt/trims'
 import { COLLAR_OPTIONS, SLEEVE_OPTIONS, type ShirtSelection } from '@/features/garments/boys-shirt/config'
 import { fit, placeFromStandard } from '@/features/designs/placement/measure'
 import { METHOD_LABELS, type Placement } from '@/features/designs/placement/schema'
@@ -29,6 +30,7 @@ interface Props {
   art: LogoArt
   fabric: FabricWithUrl | null
   shirt: ShirtSelection
+  trims: Trims
   frames: ShirtFrames
   previewId: string | null
   onPreview: (option: { id: string; changes: OptionChanges } | null) => void
@@ -50,7 +52,7 @@ async function loadImage(url: string) {
 }
 
 export default function LogoAdvisor({
-  placement, logo, art, fabric, shirt, frames, previewId, onPreview, onApply,
+  placement, logo, art, fabric, shirt, trims, frames, previewId, onPreview, onApply,
 }: Props) {
   const { standards, loading, error } = useStandards()
   const [chosenSize, setChosenSize] = useState<string | null>(null)
@@ -84,6 +86,7 @@ export default function LogoAdvisor({
       geometry: {
         start: position => startingPlace(position, frames),
         fit: (area, box) => fit(frames[area], box),
+        above: position => abovePocket(position, frames),
         fromStandard: (position, standard, box) =>
           placeFromStandard(frames[startingPlace(position, frames).area], position, standard, box),
       },
@@ -108,7 +111,7 @@ export default function LogoAdvisor({
       const facts = {
         logo_file: artPath(logo),
         fabric_file: fabric.storage_path,
-        garment: `boys' shirt, ${SLEEVE_OPTIONS[shirt.sleeve].label} sleeves, ${COLLAR_OPTIONS[shirt.collar].label} collar`,
+        garment: `boys' shirt, ${SLEEVE_OPTIONS[shirt.sleeve].label} sleeves, ${COLLAR_OPTIONS[shirt.collar].label} collar, ${pocketSummary(trims)}`,
         fabric: {
           name: fabric.name,
           plain: fabric.is_plain,
