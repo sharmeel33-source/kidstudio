@@ -13,8 +13,9 @@ import { locate, surfaceAt } from '@/features/garments/surface'
 import { DEFAULT_PATCH, patchBox } from '@/features/logos/effects/patch'
 import { useFineDetail } from '@/features/logos/effects/useFineDetail'
 import { VIEW_SCALE } from '@/features/viewer3d/ShirtModel'
+import { DEFAULT_TRIMS, type Trims } from '@/features/garments/boys-shirt/trims'
 import { DEFAULT_SELECTION, type ShirtSelection } from '@/features/garments/boys-shirt/config'
-import { POSITION_LABELS, startingPlace, type Area, type Position } from '@/features/garments/boys-shirt/placement'
+import { POSITION_LABELS, abovePocket, pocketAt, startingPlace, type Area, type Position } from '@/features/garments/boys-shirt/placement'
 import { useFabrics } from '@/features/fabrics/useFabrics'
 import { useLogos } from '@/features/logos/useLogos'
 import { getLogoArt, useLogoArt, type LogoArt } from '@/features/logos/logoArt'
@@ -27,6 +28,7 @@ import type { CaptureFn } from '@/features/viewer3d/ThumbnailCapture'
 import type { ViewerLogo } from '@/features/viewer3d/LogoLayer'
 import type { LogoWithUrl } from '@/types/database'
 import { loadDesign, saveDesign, type DesignInput } from './designStore'
+import { trimColumns, trimsOf } from './placement/schema'
 import { fit, offsets, type Box } from './placement/measure'
 import {
   DEFAULT_COLOURS, MAX_WIDTH_MM, MIN_WIDTH_MM, type DesignRow, type Placement,
@@ -45,18 +47,17 @@ interface Draft {
   fabricId: string | null | undefined
   shirt: ShirtSelection
   placements: Placement[]
-  /** null = the model's own buttons */
-  buttonColour: string | null
+  trims: Trims
 }
 
-const NEW_DRAFT: Draft = { name: '', fabricId: undefined, shirt: DEFAULT_SELECTION, placements: [], buttonColour: null }
+const NEW_DRAFT: Draft = { name: '', fabricId: undefined, shirt: DEFAULT_SELECTION, placements: [], trims: DEFAULT_TRIMS }
 
 const toDraft = (row: DesignRow): Draft => ({
   name: row.name,
   fabricId: row.fabric_id,
   shirt: { sleeve: row.sleeve, collar: row.collar },
   placements: row.placements,
-  buttonColour: row.button_colour,
+  trims: trimsOf(row),
 })
 
 const Skeleton = () => <div className="h-[60vh] animate-pulse rounded-2xl bg-surface-muted" />
@@ -126,7 +127,7 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
   /** an advisor option shown on the shirt but not applied */
   const [preview, setPreview] = useState<{ placementId: string; id: string; changes: OptionChanges } | null>(null)
 
-  const { frames } = useShirtMeshes(draft.shirt.sleeve)
+  const { frames } = useShirtMeshes(draft.shirt.sleeve, draft.trims)
   const art = useLogoArt(logos, draft.placements.map(p => p.logo_id))
 
   const fabricId = draft.fabricId === undefined ? fabrics[0]?.id ?? null : draft.fabricId
@@ -239,6 +240,25 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
     lookAt(place.area, place.x, place.y, closeUp ? spanOf(placement) : undefined)
   }
 
+  /** moves a chest logo onto its pocket or just above it; its size stays */
+  function choosePocketSpot(placement: Placement, where: 'on' | 'above') {
+    if (placement.position === 'custom') return
+    const place = where === 'on' ? startingPlace(placement.position, frames) : abovePocket(placement.position, frames)
+    if (!place) return
+    patch(placement.id, { area: place.area, x_mm: place.x, y_mm: place.y })
+    lookAt(place.area, place.x, place.y, closeUp ? spanOf(placement) : undefined)
+  }
+
+  function lookAtTrim(what: 'buttons' | 'pocket') {
+    setCloseUp(false)
+    if (what === 'buttons') {
+      lookAt('front', 0, frames.front.highPointY(1) + 260, 90)
+      return
+    }
+    const pocket = startingPlace('left_chest', frames)
+    lookAt('front', pocket.x, pocket.y - 20, 170)
+  }
+
   function select(id: string) {
     setSelectedId(id)
     setTab('logos')
@@ -307,7 +327,7 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
         sleeve: next.shirt.sleeve,
         collar: next.shirt.collar,
         placements: next.placements,
-        button_colour: next.buttonColour,
+        ...trimColumns(next.trims),
         thumbnail: captureRef.current?.() ?? null,
       }
       const row = await saveDesign(user.id, designId, input)
@@ -357,7 +377,7 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
             onFullView={() => setCloseUp(false)}
             fabric={fabric}
             selection={draft.shirt}
-            buttonColour={draft.buttonColour}
+            trims={draft.trims}
             focus={focus}
             captureRef={captureRef}
             logos={{
@@ -416,6 +436,9 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
               fabricsLoading={fabricsLoading}
               fabricId={fabricId}
               onFabric={next => setDraft(d => ({ ...d, fabricId: next }))}
+              trims={draft.trims}
+              onTrims={trims => setDraft(d => ({ ...d, trims }))}
+              onLook={lookAtTrim}
             />
           ) : tab === 'advice' ? (
             <AdviceTab
@@ -426,8 +449,8 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
               artOf={artOf}
               frames={frames}
               outerOf={outerOf}
-              buttonColour={draft.buttonColour}
-              onButtonColour={buttonColour => setDraft(d => ({ ...d, buttonColour }))}
+              buttonColour={draft.trims.buttonColour}
+              onButtonColour={buttonColour => setDraft(d => ({ ...d, trims: { ...d.trims, buttonColour } }))}
               onWidth={(placementId, width_mm) => patch(placementId, {
                 width_mm: Math.min(MAX_WIDTH_MM, Math.max(MIN_WIDTH_MM, width_mm)),
               })}
@@ -491,6 +514,7 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
                   art={originalArt}
                   fabric={fabric}
                   shirt={draft.shirt}
+                  trims={draft.trims}
                   frames={frames}
                   previewId={showing?.id ?? null}
                   onPreview={option => {
@@ -519,6 +543,9 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
                   fit={fit(frames[selected.area], outerOf(selected))}
                   hasBackground={!!selectedArt && selectedArt.opaque}
                   onPosition={position => choosePosition(selected, position)}
+                  onPocketSpot={pocketAt(selected.position, frames)
+                    ? where => choosePocketSpot(selected, where)
+                    : null}
                   onChange={changes => patch(selected.id, changes)}
                   onRemove={() => remove(selected.id)}
                 />

@@ -1,0 +1,16 @@
+{
+  // Lets VS Code and `npm run build` type-check the Edge Functions, which run on
+  // Supabase (Deno) rather than in the app.
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "types": [],
+    "strict": true,
+    "noEmit": true,
+    "tsBuildInfoFile": "../../node_modules/.tmp/tsconfig.functions.tsbuildinfo",
+    "skipLibCheck": true
+  },
+  "include": ["**/*.ts"]
+}

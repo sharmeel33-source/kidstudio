@@ -178,6 +178,21 @@ Phase 4 is done and tested. Next up: Phase 5. Checks: `npm run build` and `npm t
 - A saved tile is exactly `crop_width_cm × crop_height_cm` and holds
   `repeats_x × repeats_y` repeats. Keep this true.
 
+### Buttons and pockets (`garments/boys-shirt/trims.ts`)
+- Pockets: none (default) / one (wearer's left) / two; plain (folded hem) or flap with an
+  optional button. Button colour, finish, thread and pocket topstitching colour.
+  Saved in columns on `designs` (schema.sql section 12). `trimList()` is for the tech
+  pack BOM; button quantities stay "to be confirmed", never counted from the model.
+- Pocket size and position are an EXAMPLE in `build_shirt.py`: "preview only — not a
+  factory spec". Never store or show them as measurements.
+- Model parts: `pocket_*`, `hem_*`, `flap_*`, `buttons_flap_*`, plus `thread_*`,
+  `stitching_*`, `shadow_*`, `edge_*` (`*` = left/right or the button group). Shadow and
+  edge-light strength is stored in UV u. Rebuild and export with
+  `blender --background shirt-working.blend --python build_shirt.py -- --export`
+  (run inside `model-source/`). Check saved logo positions are unaffected afterwards.
+- A new chest logo starts on the pocket; "Above pocket" moves it. Crossing a pocket
+  edge, flap or hem warns, and the advisor never offers such a spot.
+
 ### Logo placement (Phase 4)
 - Logos are drawn in the garment's pattern space (not projected decals), so cm are true
   to the cloth. Maths: `garments/surface.ts`, `garments/boys-shirt/placement.ts`,
@@ -217,8 +232,10 @@ Phase 4 is done and tested. Next up: Phase 5. Checks: `npm run build` and `npm t
   Never put them in the code, `.env.local`, CLAUDE.md or git.
 - AI order: gemini-3.5-flash-lite, gemini-3.8-flash, then Cloudflare (qwen3.8-27b,
   llama-4-scout). 503/429 switches at once; 20 s per model, about 47 s in all.
-- Temporary test secret `AI_BACKUP_ONLY=yes` uses only the backup. Remove it (and the
-  test code) once the backup is proven.
+- The Cloudflare backup is PROVEN (8 Dec 2026): `@cf/qwen/qwen3.8-27b` answered in about
+  5 s and its picture check was correct. Gemini flash-lite is answering normally again.
+  The `AI_BACKUP_ONLY` secret is deleted; its test code is still in the function and can
+  be removed.
 - The "Built with Llama" line on `/about` is required while llama-4-scout is used.
 - Changing `supabase/functions/ai-advisor/index.ts` does nothing until the function is
   redeployed (Supabase dashboard → Edge Functions → ai-advisor → Code → Deploy).
@@ -227,6 +244,6 @@ Phase 4 is done and tested. Next up: Phase 5. Checks: `npm run build` and `npm t
 
 - Kids' proportions and sleeve lengths await the real size chart. The 3D model is not
   to kids' scale; never use it for measurements.
-- Compress the GLB (about 1.5 MB now) before launch.
+- Compress the GLB (about 2 MB now) before launch.
 - Deploy to Cloudflare Pages (not done yet).
 - Turn off Supabase new sign-ups and invite users before deploying online.

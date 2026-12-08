@@ -9,7 +9,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'rea
 import * as THREE from 'three'
 import { useThree, type ThreeEvent } from '@react-three/fiber'
 import type { Piece } from '@/features/garments/surface'
-import { AREAS, type Area, type ShirtFrames } from '@/features/garments/boys-shirt/placement'
+import { AREAS, surfaces, type Area, type ShirtFrames } from '@/features/garments/boys-shirt/placement'
 import { insideBox, logoUvMatrix, type Box } from '@/features/designs/placement/measure'
 import type { LogoArt } from '@/features/logos/logoArt'
 import { getEffectMaps } from '@/features/logos/effects/maps'
@@ -51,7 +51,7 @@ interface SurfaceHit {
 function pieceUnder(frames: ShirtFrames, hit: THREE.Intersection): SurfaceHit | null {
   if (!hit.uv || !hit.face || hit.faceIndex === undefined) return null
   for (const area of AREAS) {
-    const piece = frames[area].pieces.find(p => p.name === hit.object.name)
+    const piece = surfaces(frames[area]).find(p => p.name === hit.object.name)
     if (!piece) continue
     // sleeves are made of several pieces; only the outer one takes logos
     if (area.startsWith('sleeve') && !piece.triangles.includes(hit.faceIndex! * 3)) return null
@@ -63,8 +63,8 @@ function pieceUnder(frames: ShirtFrames, hit: THREE.Intersection): SurfaceHit | 
 /** The nearest cloth facing the viewer (never the inside of the shirt). */
 function firstSurface(frames: ShirtFrames, hits: THREE.Intersection[], direction: THREE.Vector3) {
   for (const hit of hits) {
-    // buttons sit on top of the cloth: look through them
-    if (!hit.object.visible || !hit.face || hit.object.name.startsWith('buttons')) continue
+    // buttons, stitches and shading sit on top of the cloth: look through them
+    if (!hit.object.visible || !hit.face || /^(buttons|thread|stitching|shadow|edge)_/.test(hit.object.name)) continue
     const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld)
     if (normal.dot(direction) >= 0) continue
     return pieceUnder(frames, hit)
@@ -142,7 +142,7 @@ export default function LogoLayer(props: Props) {
     <group ref={root} onPointerDown={handlePointerDown}>
       {children}
       {logos.map((logo, order) =>
-        frames[logo.area].pieces.map(piece => (
+        surfaces(frames[logo.area]).map(piece => (
           <LogoSkin
             key={`${logo.id}-${piece.name}`}
             logo={logo}

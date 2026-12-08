@@ -10,6 +10,7 @@ import {
   createPiece, framePoint, islands, pieceVertices, surfaceAt, type MeshData, type Piece,
 } from '../surface'
 import type { SleeveOption } from './config'
+import { pocketSides, type PocketCount, type PocketStyle, type Side } from './trims'
 
 export const AREAS = ['front', 'back', 'sleeve_left', 'sleeve_right'] as const
 export type Area = (typeof AREAS)[number]
@@ -56,7 +57,23 @@ export interface AreaFrame {
   neckCentreY: number | null
   /** sleeves: which x direction points to the front of the arm */
   frontSign: 1 | -1
+  /** front only: pockets lying on top of the cloth */
+  pockets?: PocketLayers[]
 }
+
+export interface PocketLayers {
+  side: Side
+  pocket: Piece
+  /** folded band of a plain pocket */
+  hem: Piece | null
+  flap: Piece | null
+}
+
+/** Every piece of cloth a logo can be drawn on in an area, pockets included. */
+export const surfaces = (frame: AreaFrame): Piece[] => [
+  ...frame.pieces,
+  ...(frame.pockets ?? []).flatMap(p => [p.pocket, p.hem, p.flap].filter((piece): piece is Piece => !!piece)),
+]
 
 export type ShirtFrames = Record<Area, AreaFrame>
 
@@ -165,6 +182,39 @@ export function buildShirtFrames(
   }
 }
 
+/** Adds the chosen pockets. They share the pattern of the front panel under them. */
+export function withPockets(
+  frames: ShirtFrames,
+  meshes: Record<string, MeshData>,
+  count: PocketCount,
+  style: PocketStyle,
+): ShirtFrames {
+  const pockets = pocketSides(count).flatMap((side): PocketLayers[] => {
+    const panel = frames.front.pieces[side === 'left' ? 0 : 1]
+    const piece = (name: string) => {
+      const mesh = meshes[`${name}_${side}`]
+      return mesh ? createPiece(`${name}_${side}`, mesh, panel.dx, panel.dy) : null
+    }
+    const pocket = piece('pocket')
+    if (!pocket) return []
+    return [{ side, pocket, hem: style === 'plain' ? piece('hem') : null, flap: style === 'flap' ? piece('flap') : null }]
+  })
+  return pockets.length ? { ...frames, front: { ...frames.front, pockets } } : frames
+}
+
+function extent(piece: Piece) {
+  const points = pieceVertices(piece).map(v => framePoint(piece, v))
+  const xs = points.map(p => p.x)
+  const ys = points.map(p => p.y)
+  return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) }
+}
+
+const chestSide = (position: Position): Side | null =>
+  position === 'left_chest' ? 'left' : position === 'right_chest' ? 'right' : null
+
+export const pocketAt = (position: Position, frames: ShirtFrames): PocketLayers | null =>
+  frames.front.pockets?.find(p => p.side === chestSide(position)) ?? null
+
 export interface StartingPlace {
   area: Area
   x: number
@@ -173,12 +223,38 @@ export interface StartingPlace {
   sizeMm: number
 }
 
+/** The middle of the open part of a pocket, below its flap or hem. */
+function onPocket(layers: PocketLayers): StartingPlace {
+  const pocket = extent(layers.pocket)
+  const cover = layers.flap ?? layers.hem
+  const top = cover ? extent(cover).bottom : pocket.top
+  const bottom = pocket.bottom - 10 // the lower edge comes to a gentle point
+  return {
+    area: 'front',
+    x: (pocket.left + pocket.right) / 2,
+    y: (top + bottom) / 2,
+    sizeMm: Math.floor(Math.min(70, pocket.right - pocket.left - 30, bottom - top - 8)),
+  }
+}
+
+/** Just above a chest pocket, or null if that side has none. */
+export function abovePocket(position: Position, frames: ShirtFrames): StartingPlace | null {
+  const layers = pocketAt(position, frames)
+  if (!layers) return null
+  const pocket = extent(layers.pocket)
+  const top = layers.flap ? extent(layers.flap).top : pocket.top
+  const sizeMm = 55
+  return { area: 'front', x: (pocket.left + pocket.right) / 2, y: top - 8 - sizeMm / 2, sizeMm }
+}
+
 /**
  * Starting positions for the preview, so a logo appears somewhere sensible.
  * They are NOT the business's placement standards and are never saved as such.
  */
 export function startingPlace(position: Exclude<Position, 'custom'>, frames: ShirtFrames): StartingPlace {
   const { front, back } = frames
+  const pocket = pocketAt(position, frames)
+  if (pocket) return onPocket(pocket)
   switch (position) {
     case 'left_chest':
       return { area: 'front', x: 100, y: front.highPointY(1) + 200, sizeMm: 80 }

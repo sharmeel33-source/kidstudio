@@ -10,11 +10,17 @@ import { EXAMPLE_PLAIN_CM, tileSizeCm } from '@/features/fabrics/processing/scal
 import { DEFAULT_PRESET, type PresetName } from './cameraPresets'
 import type { FabricWithUrl } from '@/types/database'
 import type { ShirtSelection } from '@/features/garments/boys-shirt/config'
+import type { Trims } from '@/features/garments/boys-shirt/trims'
+import { toHex } from '@/features/advisor/colour'
+import { useFabricColours } from '@/features/advisor/pictures'
+
+/** The model's own cloth colour, used when no fabric is chosen. */
+const NO_FABRIC_HEX = '#e8ddd0'
 
 interface Props {
   fabric: FabricWithUrl | null
   selection: ShirtSelection
-  buttonColour?: string | null
+  trims: Trims
   className?: string
   logos?: LogoControls
   focus?: ViewFocus | null
@@ -23,7 +29,7 @@ interface Props {
   onFullView?: () => void
 }
 
-export default function ShirtViewer({ fabric, selection, buttonColour = null, className = '', logos, focus, captureRef, onFullView }: Props) {
+export default function ShirtViewer({ fabric, selection, trims, className = '', logos, focus, captureRef, onFullView }: Props) {
   const [activePreset, setActivePreset] = useState<PresetName | null>(DEFAULT_PRESET)
 
   // turning to a logo leaves the fixed views, so their buttons un-highlight
@@ -32,6 +38,9 @@ export default function ShirtViewer({ fabric, selection, buttonColour = null, cl
     setSeenFocus(focus?.key)
     setActivePreset(null)
   }
+
+  const colours = useFabricColours(fabric?.storage_path ?? null, fabric?.imageUrl ?? null)
+  const fabricHex = Array.isArray(colours) && colours[0] ? toHex(colours[0].rgb) : NO_FABRIC_HEX
 
   const tile = fabric ? tileSizeCm(fabric) : null
   const { texture, loading: textureLoading } = useShirtTexture(
@@ -84,7 +93,8 @@ export default function ShirtViewer({ fabric, selection, buttonColour = null, cl
             <ShirtScene
               texture={texture}
               selection={selection}
-              buttonColour={buttonColour}
+              trims={trims}
+              fabricHex={fabricHex}
               activePreset={activePreset}
               autoRotate={activePreset === 'auto'}
               focus={focus}

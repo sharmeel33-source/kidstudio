@@ -19,6 +19,8 @@ interface Props {
   fit: Fit
   hasBackground: boolean
   onPosition: (position: Position) => void
+  /** only for a chest position that has a pocket */
+  onPocketSpot: ((where: 'on' | 'above') => void) | null
   onChange: (patch: Partial<Placement>) => void
   onRemove: () => void
 }
@@ -26,7 +28,7 @@ interface Props {
 const cm = (mm: number) => (mm / 10).toFixed(1)
 
 export default function PlacementEditor({
-  placement, heightMm, outer, art, fineDetail, offsets, fit, hasBackground, onPosition, onChange, onRemove,
+  placement, heightMm, outer, art, fineDetail, offsets, fit, hasBackground, onPosition, onPocketSpot, onChange, onRemove,
 }: Props) {
   const isPatch = placement.method === 'woven_patch'
   const what = isPatch ? 'patch' : 'logo'
@@ -51,6 +53,12 @@ export default function PlacementEditor({
             </Pill>
           ))}
         </div>
+        {onPocketSpot && (
+          <div className="flex flex-wrap gap-2">
+            <Pill active={fit.pocket === 'on'} onClick={() => onPocketSpot('on')}>On pocket</Pill>
+            <Pill active={!fit.pocket} onClick={() => onPocketSpot('above')}>Above pocket</Pill>
+          </div>
+        )}
         <p className="text-xs text-text-muted">
           {placement.position === 'custom'
             ? 'Drag the logo on the shirt to move it.'

@@ -8,13 +8,16 @@ import LogoLayer, { type ViewerLogo } from './LogoLayer'
 import ThumbnailCapture, { type CaptureFn } from './ThumbnailCapture'
 import { useShirtMeshes } from './useShirtMeshes'
 import type { ShirtSelection } from '@/features/garments/boys-shirt/config'
+import type { Trims } from '@/features/garments/boys-shirt/trims'
 import type { Area } from '@/features/garments/boys-shirt/placement'
 import { CAMERA_PRESETS, type PresetName } from './cameraPresets'
 
 interface Props {
   texture: THREE.Texture | null
   selection: ShirtSelection
-  buttonColour?: string | null
+  trims: Trims
+  /** the fabric's main colour */
+  fabricHex: string
   activePreset: PresetName | null
   autoRotate: boolean
   /** turn the camera to look at a spot on the shirt; a new key repeats the move */
@@ -41,9 +44,11 @@ export interface LogoControls {
   onMove: (id: string, area: Area, x: number, y: number) => void
 }
 
-function Shirt({ texture, selection, buttonColour, logos }: Pick<Props, 'texture' | 'selection' | 'buttonColour' | 'logos'>) {
-  const { geometries, frames } = useShirtMeshes(selection.sleeve)
-  const model = <ShirtModel texture={texture} selection={selection} buttonColour={buttonColour} />
+function Shirt({
+  texture, selection, trims, fabricHex, logos,
+}: Pick<Props, 'texture' | 'selection' | 'trims' | 'fabricHex' | 'logos'>) {
+  const { geometries, frames } = useShirtMeshes(selection.sleeve, trims)
+  const model = <ShirtModel texture={texture} selection={selection} trims={trims} fabricHex={fabricHex} />
   if (!logos) return model
 
   return (
@@ -72,7 +77,7 @@ function RendererSetup() {
 }
 
 export default function ShirtScene({
-  texture, selection, buttonColour, activePreset, autoRotate, focus, onUserMove, logos, captureRef,
+  texture, selection, trims, fabricHex, activePreset, autoRotate, focus, onUserMove, logos, captureRef,
 }: Props) {
   const controlsRef = useRef<OrbitControlsImpl | null>(null)
   const { camera, size: viewport } = useThree()
@@ -183,7 +188,7 @@ export default function ShirtScene({
         }
       >
         <group scale={VIEW_SCALE}>
-          <Shirt texture={texture} selection={selection} buttonColour={buttonColour} logos={logos} />
+          <Shirt texture={texture} selection={selection} trims={trims} fabricHex={fabricHex} logos={logos} />
         </group>
       </Suspense>
       {captureRef && <ThumbnailCapture captureRef={captureRef} />}

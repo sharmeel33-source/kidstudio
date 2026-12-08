@@ -1,49 +1,52 @@
 import { useEffect, useLayoutEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { useGLTF } from '@react-three/drei'
-import { MODEL_URL, visibleParts, type ShirtSelection } from '@/features/garments/boys-shirt/config'
+import { MODEL_URL, type ShirtSelection } from '@/features/garments/boys-shirt/config'
+import { shownParts, type Trims } from '@/features/garments/boys-shirt/trims'
+import { useTrimMaterials } from './trimMaterials'
 
 interface Props {
   texture: THREE.Texture | null
   selection: ShirtSelection
-  /** null = the model's own buttons */
-  buttonColour?: string | null
+  trims: Trims
+  /** the fabric's main colour, for stitching and pocket edges */
+  fabricHex: string
 }
 
 // Display size only: enlarges the real-size (metres) model to fill the scene.
 export const VIEW_SCALE = 1.8
 
-export default function ShirtModel({ texture, selection, buttonColour = null }: Props) {
+/** Shadow and edge-light strength is stored in the model's UVs; turn it into vertex colour. */
+function addFade(geometry: THREE.BufferGeometry) {
+  if (geometry.attributes.color) return
+  const uv = geometry.attributes.uv
+  const colour = new Float32Array(uv.count * 4).fill(1)
+  for (let i = 0; i < uv.count; i++) colour[i * 4 + 3] = uv.getX(i)
+  geometry.setAttribute('color', new THREE.BufferAttribute(colour, 4))
+}
+
+export default function ShirtModel({ texture, selection, trims, fabricHex }: Props) {
   // second argument off: the file is not Draco-compressed, so no decoder download
   const { scene } = useGLTF(MODEL_URL, false)
   const model = useMemo(() => scene.clone(true), [scene])
   const fabric = useFabricMaterial(texture)
+  const trim = useTrimMaterials(trims, fabricHex)
 
   useLayoutEffect(() => {
-    const visible = new Set(visibleParts(selection))
+    const visible = new Set(shownParts(selection, trims))
     model.traverse(node => {
       if (!(node instanceof THREE.Mesh)) return
       node.visible = visible.has(node.name)
-      // cloth meshes carry the "fabric" material; buttons keep their own
-      if ((node.material as THREE.Material).name === 'fabric') node.material = fabric
+      const kind = node.name.split('_')[0]
+      if (kind === 'shadow' || kind === 'edge') addFade(node.geometry)
+      node.material = kind === 'buttons' ? trim.button
+        : kind === 'thread' ? trim.thread
+          : kind === 'stitching' ? trim.stitching
+            : kind === 'shadow' ? trim.shadow
+              : kind === 'edge' ? trim.edge
+                : fabric
     })
-  }, [model, fabric, selection])
-
-  useLayoutEffect(() => {
-    const painted: THREE.Material[] = []
-    model.traverse(node => {
-      if (!(node instanceof THREE.Mesh) || !node.name.startsWith('buttons')) return
-      // remember the original: the material is shared with the cached model
-      const original: THREE.MeshStandardMaterial = (node.userData.original ??= node.material)
-      if (!buttonColour) { node.material = original; return }
-      const copy = original.clone()
-      copy.map = null
-      copy.color.set(buttonColour)
-      node.material = copy
-      painted.push(copy)
-    })
-    return () => painted.forEach(material => material.dispose())
-  }, [model, buttonColour])
+  }, [model, fabric, trim, selection, trims])
 
   return <primitive object={model} />
 }

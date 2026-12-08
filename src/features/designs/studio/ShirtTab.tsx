@@ -3,8 +3,10 @@ import { Link } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import { describeScale } from '@/features/fabrics/describeScale'
 import { COLLAR_OPTIONS, SLEEVE_OPTIONS, type ShirtSelection } from '@/features/garments/boys-shirt/config'
+import type { Trims } from '@/features/garments/boys-shirt/trims'
 import type { FabricWithUrl } from '@/types/database'
 import { Pill, SectionTitle } from './controls'
+import TrimControls from './TrimControls'
 
 interface Props {
   shirt: ShirtSelection
@@ -13,9 +15,15 @@ interface Props {
   fabricsLoading: boolean
   fabricId: string | null
   onFabric: (id: string) => void
+  trims: Trims
+  onTrims: (trims: Trims) => void
+  /** turn the 3D view to look closely */
+  onLook: (what: 'buttons' | 'pocket') => void
 }
 
-export default function ShirtTab({ shirt, onShirt, fabrics, fabricsLoading, fabricId, onFabric }: Props) {
+export default function ShirtTab({
+  shirt, onShirt, fabrics, fabricsLoading, fabricId, onFabric, trims, onTrims, onLook,
+}: Props) {
   return (
     <div className="flex flex-col gap-3">
       <SectionTitle>Sleeves</SectionTitle>
@@ -75,6 +83,13 @@ export default function ShirtTab({ shirt, onShirt, fabrics, fabricsLoading, fabr
           </div>
         </>
       )}
+
+      <TrimControls
+        trims={trims}
+        onTrims={onTrims}
+        fabric={fabrics.find(f => f.id === fabricId) ?? null}
+        onLook={onLook}
+      />
     </div>
   )
 }
