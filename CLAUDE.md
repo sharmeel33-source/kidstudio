@@ -133,7 +133,8 @@ so new garments can be added without touching existing ones.
 - [x] Phase 2 — Supabase, login, fabric upload (camera, crop, compress, scale), logo upload (background removal), libraries
 - [x] Phase 3 — 3D shirt viewer with real fabric texture at correct scale
 - [x] Phase 4 — Shirt configuration + logo placement on 3D (drag, resize, cm readout, placement standards, production-method visuals)
-- [ ] Phase 5 — AI logo advisor (rules engine + Gemini via Edge Function, approve flow)
+- [ ] Phase 5 — AI logo advisor (rules engine + Gemini via Edge Function, approve flow).
+      Logo advisor and "Ready for factory?" done; remaining AI features are "Stage 2" (section 9)
 - [ ] Phase 6 — Size chart engine (9 sizes, grading, validation, versions, cm/inch, compare)
 - [ ] Phase 7 — Technical drawings, BOM, colorways, tech pack PDF, sharing
 - [ ] Phase 8 — Design library + statuses, polish, testing with the real user
@@ -152,7 +153,29 @@ Update the checkboxes in this file when a phase is complete.
 
 ## 9. Current state (December 2026)
 
-Phase 4 is done and tested. Next up: Phase 5. Checks: `npm run build` and `npm test`.
+Phases 0-4 are done. Phase 5 is part done. Stage 1 (buttons and pockets) is DONE and
+tested by me (9 Dec 2026). Checks: `npm run build` and `npm test`. Don't start the dev
+server. Commit and push after each stage.
+
+### Done in Stage 1
+- Buttons: colour (picker, swatches, match fabric), finish (matte, glossy, pearl, wood,
+  metal), button thread colour.
+- Pockets: none / one / two, plain or flap, optional flap button, topstitching colour,
+  width, height and higher/lower sliders plus S/M/L.
+- All of it is PREVIEW ONLY — not a factory spec.
+
+### Next: Stage 2, AI features (show the plan first and wait for my OK)
+1. Fabric advisor: "looks great as…" garment ideas (unsupported ones "coming soon"), best
+   sleeve/collar/pocket style, fabrics in the library that pair well.
+2. Button & colour advisor: fabric's main colours (no AI), then 2-3 button colour +
+   finish options, thread colour and logo colour with reasons. Preview, then Apply.
+3. Label reader: pre-fill fabric details from the label photo as suggestions I confirm.
+4. "Ready for factory?" additions (the check already exists; add only what is missing).
+5. Product description writer (editable).
+- Chat ("Ask KIDSTUDIO") is skipped for now.
+- Rules: AI only suggests, nothing changes until Apply; never invent measurements; cache
+  results; respect usage limits; same fallback chain; SQL with grants + RLS; tell me
+  when the function needs redeploying.
 
 ### 3D shirt (modular model)
 - `public/models/boys-shirt.glb`, built by `model-source/build_shirt.py` from
@@ -232,12 +255,14 @@ Phase 4 is done and tested. Next up: Phase 5. Checks: `npm run build` and `npm t
 - AI keys are stored only as Supabase Edge Function secrets: `GEMINI_API_KEY`,
   `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` (Workers AI permission only).
   Never put them in the code, `.env.local`, CLAUDE.md or git.
-- AI order: gemini-3.5-flash-lite, gemini-3.8-flash, then Cloudflare (qwen3.8-27b,
-  llama-4-scout). 503/429 switches at once; 20 s per model, about 47 s in all.
-- The Cloudflare backup is PROVEN (8 Dec 2026): `@cf/qwen/qwen3.8-27b` answered in about
-  5 s and its picture check was correct. Gemini flash-lite is answering normally again.
-  The `AI_BACKUP_ONLY` secret is deleted; its test code is still in the function and can
-  be removed.
+- AI fallback chain: gemini-3.5-flash-lite (Gemini lite) → gemini-3.8-flash (Gemini
+  flash) → Cloudflare qwen3.8-27b (then llama-4-scout if qwen fails) → the app's built-in
+  checks. 503/429 switches at once; 20 s per model, about 47 s in all.
+- Daily AI limit: 40 per user, 100 in total (optional secrets `AI_DAILY_LIMIT`,
+  `AI_TOTAL_DAILY_LIMIT`). Answers are cached in `ai_cache`.
+- Other optional secrets: `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, `CLOUDFLARE_MODEL`.
+- The Cloudflare backup is proven (8 Dec 2026). The temporary `AI_BACKUP_ONLY` secret is
+  deleted; its test code is still in the function and can be removed.
 - The "Built with Llama" line on `/about` is required while llama-4-scout is used.
 - Changing `supabase/functions/ai-advisor/index.ts` does nothing until the function is
   redeployed (Supabase dashboard → Edge Functions → ai-advisor → Code → Deploy).
@@ -249,3 +274,5 @@ Phase 4 is done and tested. Next up: Phase 5. Checks: `npm run build` and `npm t
 - Compress the GLB (about 1.8 MB now) before launch.
 - Deploy to Cloudflare Pages (not done yet).
 - Turn off Supabase new sign-ups and invite users before deploying online.
+- Not yet known: my real size chart, logo placement standards, pocket size/position and
+  button counts. Ask; never invent them.
