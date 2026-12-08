@@ -86,6 +86,42 @@ export function aiImage(source: CanvasImageSource, width: number, height: number
   return { mime_type: 'image/jpeg', data: canvas.toDataURL('image/jpeg', 0.8).split(',')[1] }
 }
 
+const THUMB = 256
+const LABEL = 40
+const GAP = 16
+const PER_ROW = 3
+
+/**
+ * Several small pictures on one sheet, labelled p1, p2…, so that every AI
+ * service can take them: it is still a single picture.
+ */
+export function aiSheet(pictures: HTMLImageElement[]): AiImage {
+  const columns = Math.min(PER_ROW, pictures.length)
+  const rows = Math.ceil(pictures.length / PER_ROW)
+  const canvas = document.createElement('canvas')
+  canvas.width = columns * (THUMB + GAP) + GAP
+  canvas.height = rows * (THUMB + LABEL + GAP) + GAP
+  const context = canvas.getContext('2d')!
+  context.fillStyle = 'rgb(255, 255, 255)'
+  context.fillRect(0, 0, canvas.width, canvas.height)
+  context.font = 'bold 28px sans-serif'
+
+  pictures.forEach((picture, i) => {
+    const x = GAP + (i % PER_ROW) * (THUMB + GAP)
+    const y = GAP + Math.floor(i / PER_ROW) * (THUMB + LABEL + GAP)
+    context.fillStyle = 'rgb(0, 0, 0)'
+    context.fillText(`p${i + 1}`, x, y + 28)
+    // the middle square of the picture, so nothing is stretched
+    const side = Math.min(picture.naturalWidth, picture.naturalHeight)
+    context.drawImage(
+      picture,
+      (picture.naturalWidth - side) / 2, (picture.naturalHeight - side) / 2, side, side,
+      x, y + LABEL, THUMB, THUMB,
+    )
+  })
+  return { mime_type: 'image/jpeg', data: canvas.toDataURL('image/jpeg', 0.8).split(',')[1] }
+}
+
 // the number goes up when who receives the pictures changes, so we ask again
 const CONSENT_KEY = 'kidstudio.ai-consent.2'
 
