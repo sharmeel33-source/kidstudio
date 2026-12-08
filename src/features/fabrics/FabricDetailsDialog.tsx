@@ -8,16 +8,19 @@ import { supabase } from '@/lib/supabase'
 import type { FabricWithUrl } from '@/types/database'
 import { DETAIL_FIELDS } from './schema'
 import { describeScale } from './describeScale'
+import DialogLabelReader from './label/DialogLabelReader'
+import type { Details } from './label/label'
 
 interface Props {
   fabric: FabricWithUrl
   fabrics: FabricWithUrl[]
   onOpenFabric: (fabric: FabricWithUrl) => void
+  onDetailsSaved: (changes: Partial<Details>) => void
   onClose: () => void
   onEdit: () => void
 }
 
-export default function FabricDetailsDialog({ fabric, fabrics, onOpenFabric, onClose, onEdit }: Props) {
+export default function FabricDetailsDialog({ fabric, fabrics, onOpenFabric, onDetailsSaved, onClose, onEdit }: Props) {
   const navigate = useNavigate()
   const [label, setLabel] = useState<{ url: string | null; failed: boolean }>({ url: null, failed: false })
 
@@ -69,6 +72,10 @@ export default function FabricDetailsDialog({ fabric, fabrics, onOpenFabric, onC
               <div className="h-32 rounded-xl animate-pulse" style={{ backgroundColor: 'var(--color-surface-muted)' }} />
             )}
           </div>
+        )}
+
+        {fabric.label_path && (
+          <DialogLabelReader fabric={fabric} labelPath={fabric.label_path} onSaved={onDetailsSaved} />
         )}
 
         <FabricAdvisor

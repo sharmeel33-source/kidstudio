@@ -301,7 +301,7 @@ export default function FabricEditor({ fabric, onClose, onSaved }: Props) {
         )}
 
         {step === 'details' && (
-          <DetailsStep defaults={details} label={label} hasSavedLabel={!!fabric?.label_path}
+          <DetailsStep defaults={details} label={label} savedLabelPath={fabric?.label_path ?? null}
             removeLabel={removeLabel}
             onLabel={(file, remove) => { setLabel(file); setRemoveLabel(remove) }}
             saving={busy}

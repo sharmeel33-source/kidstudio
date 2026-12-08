@@ -190,6 +190,12 @@ server. Commit and push after each stage.
   stitches pockets; the logo's main colour changes only if "Also change logo colour" is
   ticked. The old button/thread/logo lists under "Fabric colours" are gone. No SQL.
 
+3. Label reader: built, awaiting my test (`kind: 'label'`, `src/features/fabrics/label/`).
+  In the editor's Details step and on the fabric's pop-up. Crop first (optional), its own
+  consent (a label shows supplier and ref numbers), nothing is filled until tapped, typed
+  values are never overwritten without "Replace", and a width with no printed unit gets
+  "inch"/"cm" buttons, never a guess. No SQL.
+
 ### 3D shirt (modular model)
 - `public/models/boys-shirt.glb`, built by `model-source/build_shirt.py` from
   `model-source/shirt-working.blend` (Blender).
