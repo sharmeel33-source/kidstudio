@@ -16,7 +16,7 @@ export const AI_MESSAGES: Record<string, string> = {
   failed: 'The AI could not answer. These suggestions come from the built-in checks.',
 }
 
-export interface AiImage { mime_type: 'image/jpeg' | 'image/png'; data: string }
+export interface AiImage { mime_type: 'image/jpeg'; data: string }
 
 export type AiReply<T> = { ok: true; result: T } | { ok: false; message: string }
 
@@ -55,23 +55,39 @@ export function withoutMeasurements(text: string): string {
     .trim()
 }
 
-/** A smaller copy of a picture, as the text form the function expects. */
-export function aiImage(
-  source: CanvasImageSource,
-  width: number,
-  height: number,
-  mime_type: AiImage['mime_type'],
-  side = 512,
-): AiImage {
+/** True if the picture's visible parts are mostly light. */
+function isLight(canvas: HTMLCanvasElement): boolean {
+  const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
+  let light = 0
+  let weight = 0
+  for (let i = 0; i < data.length; i += 4) {
+    light += (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) * data[i + 3]
+    weight += data[i + 3]
+  }
+  return weight > 0 && light / weight > 140
+}
+
+/**
+ * A small JPEG copy of a picture, as the text form the function expects.
+ * JPEG has no see-through areas, so a logo gets a plain backing that contrasts
+ * with it.
+ */
+export function aiImage(source: CanvasImageSource, width: number, height: number, side = 512): AiImage {
   const scale = Math.min(1, side / Math.max(width, height))
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, Math.round(width * scale))
   canvas.height = Math.max(1, Math.round(height * scale))
-  canvas.getContext('2d')!.drawImage(source, 0, 0, canvas.width, canvas.height)
-  return { mime_type, data: canvas.toDataURL(mime_type, 0.85).split(',')[1] }
+  const context = canvas.getContext('2d', { willReadFrequently: true })!
+  context.drawImage(source, 0, 0, canvas.width, canvas.height)
+  const backing = isLight(canvas) ? 'rgb(60, 60, 60)' : 'rgb(255, 255, 255)'
+  context.globalCompositeOperation = 'destination-over' // paint behind the picture
+  context.fillStyle = backing
+  context.fillRect(0, 0, canvas.width, canvas.height)
+  return { mime_type: 'image/jpeg', data: canvas.toDataURL('image/jpeg', 0.8).split(',')[1] }
 }
 
-const CONSENT_KEY = 'kidstudio.ai-consent'
+// the number goes up when who receives the pictures changes, so we ask again
+const CONSENT_KEY = 'kidstudio.ai-consent.2'
 
 export const hasAiConsent = () => {
   try { return localStorage.getItem(CONSENT_KEY) === 'yes' } catch { return false }

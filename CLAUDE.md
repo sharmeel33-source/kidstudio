@@ -29,8 +29,9 @@ Version 1 = boys' shirts only. The architecture must allow more garments later
 - browser-image-compression for shrinking photos before upload
 - vite-plugin-pwa so the app installs on a phone home screen
 - Hosting: Cloudflare Pages (free). Build command `npm run build`, output folder `dist`
-- AI advisor: rules engine in our own code + Google Gemini API (free tier), called only
-  from a Supabase Edge Function so the API key is never in frontend code
+- AI advisor: rules engine in our own code + Google Gemini API (free tier), with
+  Cloudflare Workers AI (free plan) as the backup, called only from a Supabase Edge
+  Function so no API key is ever in frontend code
 
 Everything must stay on FREE tiers. Before adding any new package or service, tell me what
 it is, why it is needed, its licence, and confirm it is free for commercial use.
@@ -211,8 +212,14 @@ Phase 4 is done and tested. Next up: Phase 5. Checks: `npm run build` and `npm t
 - Lesson: every new table needs BOTH grants for `authenticated` AND Row Level Security
   with policies. New storage buckets need policies too.
 - After any database change, give me the exact SQL to run (file path + the SQL itself).
-- The Gemini API key is stored only as the Supabase Edge Function secret `GEMINI_API_KEY`.
-  Never put it in the code, `.env.local`, CLAUDE.md or git.
+- AI keys are stored only as Supabase Edge Function secrets: `GEMINI_API_KEY`,
+  `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` (Workers AI permission only).
+  Never put them in the code, `.env.local`, CLAUDE.md or git.
+- AI order: gemini-3.5-flash-lite, gemini-3.8-flash, then Cloudflare (qwen3.8-27b,
+  llama-4-scout). 503/429 switches at once; 20 s per model, about 47 s in all.
+- Temporary test secret `AI_BACKUP_ONLY=yes` uses only the backup. Remove it (and the
+  test code) once the backup is proven.
+- The "Built with Llama" line on `/about` is required while llama-4-scout is used.
 - Changing `supabase/functions/ai-advisor/index.ts` does nothing until the function is
   redeployed (Supabase dashboard → Edge Functions → ai-advisor → Code → Deploy).
 

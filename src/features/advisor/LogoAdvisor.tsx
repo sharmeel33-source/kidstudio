@@ -127,8 +127,8 @@ export default function LogoAdvisor({
         })),
       }
       const reply = await askAdvisor('logo', facts, [
-        aiImage(art.canvas, art.canvas.width, art.canvas.height, 'image/png', 384),
-        aiImage(picture, picture.naturalWidth, picture.naturalHeight, 'image/jpeg'),
+        aiImage(art.canvas, art.canvas.width, art.canvas.height, 384),
+        aiImage(picture, picture.naturalWidth, picture.naturalHeight),
       ], answerSchema)
 
       if (!reply.ok) { setMessage(reply.message); return }
@@ -237,18 +237,20 @@ export default function LogoAdvisor({
       ))}
 
       <p className="text-xs text-text-muted">
-        AI suggestions can be wrong. Your logo and fabric pictures are sent to Google’s AI to make them.
+        AI suggestions can be wrong. Your logo and fabric pictures are sent to Google’s or Cloudflare’s AI to
+        make them.
         Thread and ink colours are screen colours, not codes.
       </p>
 
       <Dialog open={asking} onOpenChange={setAsking}>
         <DialogContent className="w-[calc(100%-2rem)] sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle>Send pictures to Google’s AI?</DialogTitle>
+            <DialogTitle>Send pictures to an AI service?</DialogTitle>
             <DialogDescription>
               To make suggestions, your logo and fabric pictures and some design details are sent to Google’s AI
-              (Gemini). On the free service Google may use them to improve its products, and people there may see
-              them. AI suggestions can be wrong.
+              (Gemini), or to Cloudflare’s AI if Google’s is busy. On the free service Google may use them to
+              improve its products, and people there may see them. Cloudflare says it does not use them to train
+              AI. AI suggestions can be wrong.
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-2">
