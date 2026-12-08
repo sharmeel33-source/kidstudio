@@ -20,7 +20,7 @@ export function mainColours(rgba: Uint8ClampedArray, count = FABRIC_COLOURS): Co
 }
 
 /** Everyday trim and logo colours to choose from. Not a supplier's shade card. */
-const CANDIDATES = [
+export const CANDIDATES = [
   '#f7f5f0', '#eee0c0', '#1f1e1d', '#1f2a44', '#6b4a33',
   '#a8342f', '#2f5d43', '#7fa8d1', '#cf9b2c',
 ]

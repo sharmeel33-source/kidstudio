@@ -38,7 +38,10 @@ import ShirtTab from './studio/ShirtTab'
 import PlacementEditor from './studio/PlacementEditor'
 import LogoPickerDialog from './studio/LogoPickerDialog'
 import AdviceTab from '@/features/advisor/AdviceTab'
+import ColourAdvisor from '@/features/advisor/ColourAdvisor'
 import FabricAdvisor from '@/features/advisor/FabricAdvisor'
+import { sameLook, withLook, withMainColour, type Look } from '@/features/advisor/looks'
+import { logoColours } from '@/features/advisor/pictures'
 import { shirtStyleSchema, withStyle, type ShirtStyle } from '@/features/advisor/fabric'
 import LogoAdvisor from '@/features/advisor/LogoAdvisor'
 import type { OptionChanges } from '@/features/advisor/options'
@@ -140,8 +143,11 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
   const [closeUp, setCloseUp] = useState(false)
   /** an advisor option shown on the shirt but not applied */
   const [preview, setPreview] = useState<{ placementId: string; id: string; changes: OptionChanges } | null>(null)
-  /** a suggested shirt style shown but not applied, for one fabric */
-  const [stylePreview, setStylePreview] = useState<{ fabricId: string; style: ShirtStyle } | null>(null)
+  /** a suggested shirt style or colour look shown but not applied, for one fabric */
+  const [trial, setTrial] = useState<{ fabricId: string; style?: ShirtStyle; look?: Look } | null>(null)
+  /** whether a colour look may repaint the logos: off unless ticked */
+  const [changeLogo, setChangeLogo] = useState(false)
+  const [askColours, setAskColours] = useState(false)
 
   const { frames } = useShirtMeshes(draft.shirt.sleeve, draft.trims)
   const art = useLogoArt(logos, draft.placements.map(p => p.logo_id))
@@ -158,9 +164,22 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
   const originalArt = selected ? art.get(selected.logo_id) : undefined
   // leaving the Logos tab or picking another logo ends the preview
   const showing = tab === 'logos' && preview?.placementId === selectedId ? preview : null
-  const showingStyle = tab === 'advice' && stylePreview?.fabricId === fabricId ? stylePreview.style : null
-  const previewing = !!showing || !!showingStyle
-  const onShirt = showingStyle ? withStyle(draft.trims, showingStyle) : draft
+  const showingTrial = tab === 'advice' && trial?.fabricId === fabricId ? trial : null
+  const showingStyle = showingTrial?.style ?? null
+  const showingLook = showingTrial?.look ?? null
+  const previewing = !!showing || !!showingTrial
+  const onShirt = showingStyle ? withStyle(draft.trims, showingStyle)
+    : showingLook ? { shirt: draft.shirt, trims: withLook(draft.trims, showingLook) }
+      : draft
+  const logoTint = changeLogo ? showingLook?.logo ?? null : null
+
+  /** the logo placement with its main colour changed */
+  const tinted = (p: Placement, hex: string): Placement => {
+    const original = art.get(p.logo_id)
+    return original && original !== 'error'
+      ? { ...p, colour_swaps: withMainColour(p.colour_swaps, logoColours(original).colours, hex) }
+      : p
+  }
   const selectedInLibrary = !!selected && logos.some(l => l.id === selected.logo_id)
 
   const dirty = JSON.stringify(draft) !== saved
@@ -199,8 +218,11 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
 
   const viewerLogos = useMemo<ViewerLogo[]>(
     () => draft.placements.flatMap(placed => {
-      const p = showing?.placementId === placed.id ? { ...placed, ...showing.changes } : placed
+      let p = showing?.placementId === placed.id ? { ...placed, ...showing.changes } : placed
       const original = art.get(p.logo_id)
+      if (logoTint && original && original !== 'error') {
+        p = { ...p, colour_swaps: withMainColour(p.colour_swaps, logoColours(original).colours, logoTint) }
+      }
       const loaded = original && original !== 'error' ? recolour(original, p.colour_swaps) : original
       // a logo removed from the library is no longer drawn
       if (!loaded || loaded === 'error' || !logos.some(l => l.id === p.logo_id)) return []
@@ -214,7 +236,7 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
         method: p.method, colourCount: p.colour_count, patch: p.patch,
       }]
     }),
-    [draft.placements, art, logos, showing],
+    [draft.placements, art, logos, showing, logoTint],
   )
 
   const fineDetail = useFineDetail(
@@ -458,12 +480,13 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
               trims={draft.trims}
               onTrims={trims => setDraft(d => ({ ...d, trims }))}
               onLook={lookAtTrim}
+              onSuggestColours={() => { setAskColours(true); setTab('advice') }}
             />
           ) : tab === 'advice' ? (
             <div className="flex flex-col gap-4">
               {fabric && (
                 <FabricAdvisor
-                  key={fabric.id}
+                  key={`fabric-${fabric.id}`}
                   fabric={fabric}
                   fabrics={fabrics}
                   styleActions={style => {
@@ -475,7 +498,7 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
                           variant="outline"
                           type="button"
                           onClick={() => {
-                            setStylePreview(on ? null : { fabricId: fabric.id, style: suggested })
+                            setTrial(on ? null : { fabricId: fabric.id, style: suggested })
                             setCloseUp(false)
                             setFocus(f => ({ x: 0, z: 1, key: (f?.key ?? 0) + 1 }))
                           }}
@@ -486,7 +509,7 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
                           type="button"
                           className="flex-1"
                           onClick={() => {
-                            setStylePreview(null)
+                            setTrial(null)
                             setDraft(d => ({ ...d, ...withStyle(d.trims, style) }))
                             toast.success('Applied. Remember to save the design.')
                           }}
@@ -498,6 +521,37 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
                   }}
                 />
               )}
+              {fabric && (
+                <ColourAdvisor
+                  key={`colours-${fabric.id}`}
+                  fabric={fabric}
+                  logo={logos.find(l => draft.placements.some(p => p.logo_id === l.id)) ?? null}
+                  shirt={draft.shirt}
+                  trims={draft.trims}
+                  changeLogo={changeLogo}
+                  onChangeLogo={setChangeLogo}
+                  previewing={showingLook}
+                  onPreview={look => {
+                    setTrial(look && { fabricId: fabric.id, look })
+                    setCloseUp(false)
+                    // close on the buttons, unless the logo is changing too
+                    if (look && !(changeLogo && draft.placements.length)) lookAtTrim('buttons')
+                    else setFocus(f => ({ x: 0, z: 1, key: (f?.key ?? 0) + 1 }))
+                  }}
+                  onApply={look => {
+                    if (sameLook(showingLook, look)) setFocus(f => ({ x: 0, z: 1, key: (f?.key ?? 0) + 1 }))
+                    setTrial(null)
+                    setDraft(d => ({
+                      ...d,
+                      trims: withLook(d.trims, look),
+                      placements: changeLogo ? d.placements.map(p => tinted(p, look.logo)) : d.placements,
+                    }))
+                    toast.success('Applied. Remember to save the design.')
+                  }}
+                  autoStart={askColours}
+                  onStarted={() => setAskColours(false)}
+                />
+              )}
               <AdviceTab
                 designName={draft.name}
                 fabric={fabric}
@@ -506,8 +560,6 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
                 artOf={artOf}
                 frames={frames}
                 outerOf={outerOf}
-                buttonColour={draft.trims.buttonColour}
-                onButtonColour={buttonColour => setDraft(d => ({ ...d, trims: { ...d.trims, buttonColour } }))}
                 onWidth={(placementId, width_mm) => patch(placementId, {
                   width_mm: Math.min(MAX_WIDTH_MM, Math.max(MIN_WIDTH_MM, width_mm)),
                 })}
