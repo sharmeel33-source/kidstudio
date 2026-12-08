@@ -341,13 +341,24 @@ async function handle(request: Request): Promise<Response> {
   const rejected = new Set<Provider['vendor']>() // services that refused our key
   const codes: AiError['code'][] = []
 
-  for (const provider of chain) {
+  console.log(`will try, in order: ${chain.map(p => p.model).join(' > ')}`)
+  if (!hasBackup) console.log('no Cloudflare backup: its two secrets are not both set')
+
+  for (const [step, provider] of chain.entries()) {
     const { model, vendor } = provider
-    if (rejected.has(vendor)) continue
+    const label = `step ${step + 1}/${chain.length} ${model}`
+    if (rejected.has(vendor)) {
+      console.log(`${label} skipped: ${vendor} refused the key`)
+      continue
+    }
     const reserve = vendor === 'gemini' && hasBackup ? BACKUP_RESERVE_MS : 0
     const timeoutMs = Math.min(MODEL_TIMEOUT_MS, deadline - Date.now() - reserve)
-    if (timeoutMs < MIN_ATTEMPT_MS) continue
+    if (timeoutMs < MIN_ATTEMPT_MS) {
+      console.log(`${label} skipped: not enough time left`)
+      continue
+    }
 
+    console.log(`${label} trying, up to ${Math.round(timeoutMs / 1000)} s`)
     const started = Date.now()
     try {
       const result = kind.clean(readAnswer(await provider.ask(question, timeoutMs)), facts)
@@ -370,6 +381,7 @@ async function handle(request: Request): Promise<Response> {
       if (code === 'not_set_up') rejected.add(vendor)
     }
   }
+  console.error(`no model answered (${codes.join(', ') || 'none tried'}): the app shows the built-in checks`)
   await db.rpc('ai_refund_usage', { p_user: user.id })
   return reply({ ok: false, code: codes.includes('busy') ? 'busy' : codes[0] ?? 'failed' })
 }

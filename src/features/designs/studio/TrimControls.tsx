@@ -8,8 +8,11 @@ import {
   BUTTON_SWATCHES, FINISH_LABELS, FINISHES, MODEL_BUTTON_HEX, POCKET_COUNT_LABELS, POCKET_COUNTS,
   POCKET_STYLE_LABELS, POCKET_STYLES, type Trims,
 } from '@/features/garments/boys-shirt/trims'
+import {
+  EXAMPLE_POCKET, POCKET_LIMITS, POCKET_PRESETS, type PocketSpec,
+} from '@/features/garments/boys-shirt/pocket'
 import type { FabricWithUrl } from '@/types/database'
-import { Pill, SectionTitle } from './controls'
+import { Pill, SectionTitle, Slider } from './controls'
 
 interface Props {
   trims: Trims
@@ -57,6 +60,7 @@ export default function TrimControls({ trims, onTrims, fabric, onLook }: Props) 
               Button on the flap
             </label>
           )}
+          <PocketSize size={trims.pocketSize} onSize={pocketSize => set({ pocketSize })} />
           <ColourChoice
             label="Topstitching thread"
             auto="Match fabric"
@@ -67,9 +71,6 @@ export default function TrimControls({ trims, onTrims, fabric, onLook }: Props) 
           <Button variant="outline" type="button" onClick={() => onLook('pocket')}>
             <ZoomIn size={16} /> Look at the pocket
           </Button>
-          <p className="w-fit rounded-xl bg-accent-soft px-3 py-2 text-xs text-text">
-            Pocket size and position: preview only — not a factory spec.
-          </p>
         </>
       )}
 
@@ -113,6 +114,61 @@ export default function TrimControls({ trims, onTrims, fabric, onLook }: Props) 
         Screen colours and finishes, not supplier codes. Match them against real samples.
       </p>
     </>
+  )
+}
+
+const cm = (mm: number) => (mm / 10).toFixed(1)
+
+function PocketSize({ size, onSize }: { size: PocketSpec; onSize: (size: PocketSpec) => void }) {
+  const changed = size.width !== EXAMPLE_POCKET.width || size.height !== EXAMPLE_POCKET.height
+    || size.shift !== EXAMPLE_POCKET.shift
+  return (
+    <div className="flex flex-col gap-2 rounded-[14px] border border-border bg-surface p-4">
+      <p className="w-fit rounded-full bg-accent-soft px-3 py-1 text-xs font-semibold text-text">
+        Preview only — not a factory spec
+      </p>
+      <div className="flex gap-2">
+        {POCKET_PRESETS.map(preset => (
+          <Pill
+            key={preset.label}
+            active={size.width === preset.width && size.height === preset.height}
+            onClick={() => onSize({ ...size, width: preset.width, height: preset.height })}
+          >
+            {preset.label}
+          </Pill>
+        ))}
+      </div>
+      <Slider
+        label="Width"
+        display={`${cm(size.width)} cm`}
+        {...POCKET_LIMITS.width}
+        step={1}
+        value={size.width}
+        onChange={width => onSize({ ...size, width })}
+      />
+      <Slider
+        label="Height"
+        display={`${cm(size.height)} cm`}
+        {...POCKET_LIMITS.height}
+        step={1}
+        value={size.height}
+        onChange={height => onSize({ ...size, height })}
+      />
+      <Slider
+        label="Higher ← → lower"
+        display={size.shift === 0 ? 'Example position' : `${cm(Math.abs(size.shift))} cm ${size.shift < 0 ? 'higher' : 'lower'}`}
+        {...POCKET_LIMITS.shift}
+        step={1}
+        value={size.shift}
+        onChange={shift => onSize({ ...size, shift })}
+      />
+      {changed && (
+        <button type="button" className="min-h-[44px] text-sm text-accent underline" onClick={() => onSize(EXAMPLE_POCKET)}>
+          Reset size and position
+        </button>
+      )}
+      <p className="text-xs text-text-muted">Measured on the preview shirt, which is still adult-sized.</p>
+    </div>
   )
 }
 

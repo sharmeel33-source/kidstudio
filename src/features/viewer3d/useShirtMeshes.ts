@@ -15,7 +15,7 @@ function plain(attribute: THREE.BufferAttribute | THREE.InterleavedBufferAttribu
 }
 
 /** The model's geometry, and the logo areas for the chosen shirt. Suspends while loading. */
-export function useShirtMeshes(sleeve: SleeveOption, { pockets, pocketStyle }: Trims) {
+export function useShirtMeshes(sleeve: SleeveOption, trims: Trims) {
   const { scene } = useGLTF(MODEL_URL, false)
 
   const { geometries, meshes } = useMemo(() => {
@@ -37,9 +37,12 @@ export function useShirtMeshes(sleeve: SleeveOption, { pockets, pocketStyle }: T
     return { geometries, meshes }
   }, [scene])
 
+  const shirt = useMemo(() => buildShirtFrames(meshes, sleeve), [meshes, sleeve])
+  // colours and finishes do not change the pockets' shape, so they are not listed
+  const { pockets, pocketStyle, pocketSize } = trims
   const frames = useMemo(
-    () => withPockets(buildShirtFrames(meshes, sleeve), meshes, pockets, pocketStyle),
-    [meshes, sleeve, pockets, pocketStyle],
+    () => withPockets(shirt, trims),
+    [shirt, pockets, pocketStyle, pocketSize], // eslint-disable-line react-hooks/exhaustive-deps
   )
 
   return { geometries, frames }

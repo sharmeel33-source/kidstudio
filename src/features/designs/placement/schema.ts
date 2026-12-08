@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { AREAS, POSITIONS } from '@/features/garments/boys-shirt/placement'
 import { DEFAULT_PATCH, PATCH_SHAPES } from '@/features/logos/effects/patch'
 import { FINISHES, POCKET_STYLES, type Trims } from '@/features/garments/boys-shirt/trims'
+import { EXAMPLE_POCKET, POCKET_LIMITS } from '@/features/garments/boys-shirt/pocket'
 
 export const METHODS = ['embroidery', 'screen_print', 'heat_transfer', 'woven_patch'] as const
 export type Method = (typeof METHODS)[number]
@@ -70,6 +71,13 @@ export const designRowSchema = z.object({
   pocket_style: z.enum(POCKET_STYLES).default('plain'),
   flap_button: z.boolean().default(false),
   topstitch_colour: hex.nullable().default(null),
+  // preview settings only — not a factory spec
+  pocket_width_mm: z.number().int().min(POCKET_LIMITS.width.min).max(POCKET_LIMITS.width.max)
+    .default(EXAMPLE_POCKET.width),
+  pocket_height_mm: z.number().int().min(POCKET_LIMITS.height.min).max(POCKET_LIMITS.height.max)
+    .default(EXAMPLE_POCKET.height),
+  pocket_shift_mm: z.number().int().min(POCKET_LIMITS.shift.min).max(POCKET_LIMITS.shift.max)
+    .default(EXAMPLE_POCKET.shift),
   updated_at: z.string(),
 })
 
@@ -79,6 +87,7 @@ export const trimsOf = (row: DesignRow): Trims => ({
   pockets: row.pocket_count,
   pocketStyle: row.pocket_style,
   flapButton: row.flap_button,
+  pocketSize: { width: row.pocket_width_mm, height: row.pocket_height_mm, shift: row.pocket_shift_mm },
   buttonColour: row.button_colour,
   buttonFinish: row.button_finish,
   buttonThread: row.button_thread_colour,
@@ -89,6 +98,9 @@ export const trimColumns = (trims: Trims) => ({
   pocket_count: trims.pockets,
   pocket_style: trims.pocketStyle,
   flap_button: trims.flapButton,
+  pocket_width_mm: trims.pocketSize.width,
+  pocket_height_mm: trims.pocketSize.height,
+  pocket_shift_mm: trims.pocketSize.shift,
   button_colour: trims.buttonColour,
   button_finish: trims.buttonFinish,
   button_thread_colour: trims.buttonThread,

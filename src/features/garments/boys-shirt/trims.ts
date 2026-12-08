@@ -5,6 +5,7 @@
  * live only in the 3D model, as an example: no pocket measurement is stored.
  */
 import { visibleParts, type ShirtSelection } from './config'
+import { EXAMPLE_POCKET, type PocketSpec } from './pocket'
 
 export const POCKET_COUNTS = [0, 1, 2] as const
 export type PocketCount = (typeof POCKET_COUNTS)[number]
@@ -35,6 +36,8 @@ export interface Trims {
   pockets: PocketCount
   pocketStyle: PocketStyle
   flapButton: boolean
+  /** preview only — not a factory spec; mm of the pattern */
+  pocketSize: PocketSpec
   /** null = the model's own buttons */
   buttonColour: string | null
   buttonFinish: Finish
@@ -48,6 +51,7 @@ export const DEFAULT_TRIMS: Trims = {
   pockets: 0,
   pocketStyle: 'plain',
   flapButton: false,
+  pocketSize: EXAMPLE_POCKET,
   buttonColour: null,
   buttonFinish: 'matte',
   buttonThread: null,
@@ -59,13 +63,9 @@ export type Side = 'left' | 'right'
 /** One pocket is on the wearer's left. */
 export const pocketSides = (count: PocketCount): Side[] => (['left', 'right'] as const).slice(0, count)
 
-/** The model parts for the chosen pockets. */
+/** Parts of the model used by the chosen pockets; the pockets themselves are drawn by the app. */
 export function pocketParts({ pockets, pocketStyle, flapButton }: Trims): string[] {
-  const layers = ['pocket', pocketStyle === 'flap' ? 'flap' : 'hem']
-  return pocketSides(pockets).flatMap(side => [
-    ...layers.flatMap(layer => [layer, `stitching_${layer}`, `shadow_${layer}`, `edge_${layer}`].map(n => `${n}_${side}`)),
-    ...(pocketStyle === 'flap' && flapButton ? [`buttons_flap_${side}`] : []),
-  ])
+  return pocketStyle === 'flap' && flapButton ? pocketSides(pockets).map(side => `buttons_flap_${side}`) : []
 }
 
 /** Every part of the model to show, including the stitches on each button. */

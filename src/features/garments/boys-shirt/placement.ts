@@ -10,7 +10,8 @@ import {
   createPiece, framePoint, islands, pieceVertices, surfaceAt, type MeshData, type Piece,
 } from '../surface'
 import type { SleeveOption } from './config'
-import { pocketSides, type PocketCount, type PocketStyle, type Side } from './trims'
+import { drawPocket, EXAMPLE_POCKET, type PocketPart, type Spot } from './pocket'
+import { pocketSides, type Side, type Trims } from './trims'
 
 export const AREAS = ['front', 'back', 'sleeve_left', 'sleeve_right'] as const
 export type Area = (typeof AREAS)[number]
@@ -67,6 +68,10 @@ export interface PocketLayers {
   /** folded band of a plain pocket */
   hem: Piece | null
   flap: Piece | null
+  /** everything to draw for this pocket, stitching and shading included */
+  parts: Record<string, PocketPart>
+  /** where the flap button goes, and where the model has it */
+  button: { from: Spot; to: Spot }
 }
 
 /** Every piece of cloth a logo can be drawn on in an area, pockets included. */
@@ -185,19 +190,25 @@ export function buildShirtFrames(
 /** Adds the chosen pockets. They share the pattern of the front panel under them. */
 export function withPockets(
   frames: ShirtFrames,
-  meshes: Record<string, MeshData>,
-  count: PocketCount,
-  style: PocketStyle,
+  { pockets: count, pocketStyle, pocketSize }: Trims,
 ): ShirtFrames {
-  const pockets = pocketSides(count).flatMap((side): PocketLayers[] => {
+  const pockets = pocketSides(count).map((side): PocketLayers => {
     const panel = frames.front.pieces[side === 'left' ? 0 : 1]
+    const high = frames.front.highPointY(side === 'left' ? 1 : -1)
+    const { parts, button } = drawPocket(panel, high, side, pocketSize, pocketStyle)
     const piece = (name: string) => {
-      const mesh = meshes[`${name}_${side}`]
-      return mesh ? createPiece(`${name}_${side}`, mesh, panel.dx, panel.dy) : null
+      const part = parts[`${name}_${side}`]
+      return part ? createPiece(`${name}_${side}`, part.data, panel.dx, panel.dy) : null
     }
-    const pocket = piece('pocket')
-    if (!pocket) return []
-    return [{ side, pocket, hem: style === 'plain' ? piece('hem') : null, flap: style === 'flap' ? piece('flap') : null }]
+    return {
+      side,
+      pocket: piece('pocket')!,
+      hem: piece('hem'),
+      flap: piece('flap'),
+      parts,
+      // the model's flap buttons sit where the example pocket would put them
+      button: { from: drawPocket(panel, high, side, EXAMPLE_POCKET, 'flap').button, to: button },
+    }
   })
   return pockets.length ? { ...frames, front: { ...frames.front, pockets } } : frames
 }

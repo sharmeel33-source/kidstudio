@@ -1,4 +1,4 @@
-import { Suspense, useRef, useEffect, type RefObject } from 'react'
+import { Suspense, useMemo, useRef, useEffect, type RefObject } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls, ContactShadows, Environment, Html } from '@react-three/drei'
 import * as THREE from 'three'
@@ -7,6 +7,7 @@ import ShirtModel, { VIEW_SCALE } from './ShirtModel'
 import LogoLayer, { type ViewerLogo } from './LogoLayer'
 import ThumbnailCapture, { type CaptureFn } from './ThumbnailCapture'
 import { useShirtMeshes } from './useShirtMeshes'
+import { usePocketGeometries } from './usePocketGeometries'
 import type { ShirtSelection } from '@/features/garments/boys-shirt/config'
 import type { Trims } from '@/features/garments/boys-shirt/trims'
 import type { Area } from '@/features/garments/boys-shirt/placement'
@@ -47,8 +48,19 @@ export interface LogoControls {
 function Shirt({
   texture, selection, trims, fabricHex, logos,
 }: Pick<Props, 'texture' | 'selection' | 'trims' | 'fabricHex' | 'logos'>) {
-  const { geometries, frames } = useShirtMeshes(selection.sleeve, trims)
-  const model = <ShirtModel texture={texture} selection={selection} trims={trims} fabricHex={fabricHex} />
+  const { geometries: modelGeometries, frames } = useShirtMeshes(selection.sleeve, trims)
+  const pockets = usePocketGeometries(frames)
+  const geometries = useMemo(() => ({ ...modelGeometries, ...pockets }), [modelGeometries, pockets])
+  const model = (
+    <ShirtModel
+      texture={texture}
+      selection={selection}
+      trims={trims}
+      fabricHex={fabricHex}
+      pockets={frames.front.pockets}
+      pocketGeometries={pockets}
+    />
+  )
   if (!logos) return model
 
   return (

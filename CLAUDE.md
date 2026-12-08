@@ -183,13 +183,14 @@ Phase 4 is done and tested. Next up: Phase 5. Checks: `npm run build` and `npm t
   optional button. Button colour, finish, thread and pocket topstitching colour.
   Saved in columns on `designs` (schema.sql section 12). `trimList()` is for the tech
   pack BOM; button quantities stay "to be confirmed", never counted from the model.
-- Pocket size and position are an EXAMPLE in `build_shirt.py`: "preview only — not a
-  factory spec". Never store or show them as measurements.
-- Model parts: `pocket_*`, `hem_*`, `flap_*`, `buttons_flap_*`, plus `thread_*`,
-  `stitching_*`, `shadow_*`, `edge_*` (`*` = left/right or the button group). Shadow and
-  edge-light strength is stored in UV u. Rebuild and export with
-  `blender --background shirt-working.blend --python build_shirt.py -- --export`
-  (run inside `model-source/`). Check saved logo positions are unaffected afterwards.
+- The app draws the pockets (`garments/boys-shirt/pocket.ts`) on the front panel's own
+  pattern, so checks line up. Width, height and higher/lower (sliders, S/M/L) are saved
+  per design (schema.sql section 13) as PREVIEW SETTINGS ONLY: always labelled "preview
+  only — not a factory spec", never put in the tech pack or sent to the AI.
+- The GLB holds only `buttons_flap_*` and `thread_*`; the app moves the flap buttons with
+  the pocket (keep `build_shirt.py`'s flap constants in step with `pocket.ts`). Rebuild
+  with `blender --background shirt-working.blend --python build_shirt.py -- --export`
+  (inside `model-source/`), then check saved logo positions are unaffected.
 - A new chest logo starts on the pocket; "Above pocket" moves it. Crossing a pocket
   edge, flap or hem warns, and the advisor never offers such a spot.
 
@@ -224,6 +225,7 @@ Phase 4 is done and tested. Next up: Phase 5. Checks: `npm run build` and `npm t
 
 ### Supabase
 - All SQL lives in `supabase/schema.sql`. I run it by hand in the Supabase SQL Editor.
+  Also give each new change as its own file (e.g. `supabase/stage1-pocket-size.sql`).
 - Lesson: every new table needs BOTH grants for `authenticated` AND Row Level Security
   with policies. New storage buckets need policies too.
 - After any database change, give me the exact SQL to run (file path + the SQL itself).
@@ -244,6 +246,6 @@ Phase 4 is done and tested. Next up: Phase 5. Checks: `npm run build` and `npm t
 
 - Kids' proportions and sleeve lengths await the real size chart. The 3D model is not
   to kids' scale; never use it for measurements.
-- Compress the GLB (about 2 MB now) before launch.
+- Compress the GLB (about 1.8 MB now) before launch.
 - Deploy to Cloudflare Pages (not done yet).
 - Turn off Supabase new sign-ups and invite users before deploying online.

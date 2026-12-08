@@ -1,6 +1,8 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { EXAMPLE_POCKET, POCKET_LIMITS } from '@/features/garments/boys-shirt/pocket'
+import { DEFAULT_TRIMS } from '@/features/garments/boys-shirt/trims'
 import { abovePocket, buildShirtFrames, POSITIONS, startingPlace, withPockets, type Position } from '@/features/garments/boys-shirt/placement'
 import { locate, surfaceAt, type MeshData } from '@/features/garments/surface'
 import { DEFAULT_REFERENCES, fit, insideBox, logoUvMatrix, offsets, type Box } from './measure'
@@ -146,7 +148,8 @@ describe('logo mapping', () => {
 })
 
 describe('pockets on the real model', () => {
-  const dressed = (style: 'plain' | 'flap') => withPockets(frames, model, 2, style)
+  const dressed = (pocketStyle: 'plain' | 'flap', pocketSize = EXAMPLE_POCKET) =>
+    withPockets(frames, { ...DEFAULT_TRIMS, pockets: 2, pocketStyle, pocketSize })
   const square = (x: number, y: number, size: number): Box => ({ x_mm: x, y_mm: y, width_mm: size, height_mm: size, rotation_deg: 0 })
 
   it.each(['plain', 'flap'] as const)('starts a chest logo on the %s pocket, and can go above it', style => {
@@ -169,8 +172,42 @@ describe('pockets on the real model', () => {
     expect(fit(dressed('flap').front, square(on.x, on.y - 50, 50)).pocket).toBe('flap')
   })
 
+  it('follows the chosen size and height', () => {
+    const corners = [POCKET_LIMITS.width, POCKET_LIMITS.height, POCKET_LIMITS.shift]
+    for (const width of [corners[0].min, corners[0].max]) {
+      for (const height of [corners[1].min, corners[1].max]) {
+        for (const shift of [corners[2].min, corners[2].max]) {
+          for (const style of ['plain', 'flap'] as const) {
+            const shirt = dressed(style, { width, height, shift })
+            const on = startingPlace('left_chest', shirt)
+            expect(fit(shirt.front, square(on.x, on.y, on.sizeMm))).toMatchObject({ pocket: 'on', offPanel: false })
+            expect(fit(shirt.front, square(abovePocket('left_chest', shirt)!.x, abovePocket('left_chest', shirt)!.y, 55)).pocket).toBeUndefined()
+          }
+        }
+      }
+    }
+  })
+
+  it('warns once a smaller pocket no longer holds the logo', () => {
+    const large = dressed('plain', { width: 126, height: 142, shift: 0 })
+    const on = startingPlace('left_chest', large)
+    expect(fit(large.front, square(on.x + 22, on.y, 65)).pocket).toBe('on')
+    expect(fit(dressed('plain', { width: 96, height: 108, shift: 0 }).front, square(on.x + 22, on.y, 65)).pocket).toBe('edge')
+  })
+
+  it('knows where the model keeps each flap button', () => {
+    for (const { side, button } of dressed('flap').front.pockets!) {
+      const { positions } = model[`buttons_flap_${side}`]
+      const centre = [0, 1, 2].map(k => {
+        const values = Array.from({ length: positions.length / 3 }, (_, i) => positions[i * 3 + k])
+        return (Math.min(...values) + Math.max(...values)) / 2
+      })
+      expect(Math.hypot(...centre.map((v, k) => v - button.from.position[k]))).toBeLessThan(0.004)
+    }
+  })
+
   it('leaves the shirt as it was without pockets', () => {
-    expect(withPockets(frames, model, 0, 'plain')).toBe(frames)
+    expect(withPockets(frames, DEFAULT_TRIMS)).toBe(frames)
     expect(abovePocket('left_chest', frames)).toBeNull()
   })
 })

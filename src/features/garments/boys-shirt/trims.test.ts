@@ -6,15 +6,14 @@ const trims = (changes: Partial<Trims>): Trims => ({ ...DEFAULT_TRIMS, ...change
 
 describe('buttons and pockets', () => {
   it('has no pockets on a new design', () => {
-    expect(shownParts(DEFAULT_SELECTION, DEFAULT_TRIMS).some(p => /pocket|flap|hem/.test(p))).toBe(false)
+    expect(DEFAULT_TRIMS.pockets).toBe(0)
+    expect(shownParts(DEFAULT_SELECTION, DEFAULT_TRIMS).some(p => p.includes('flap'))).toBe(false)
   })
 
-  it('puts a single pocket on the left, with a hem when plain', () => {
-    const parts = shownParts(DEFAULT_SELECTION, trims({ pockets: 1 }))
-    expect(parts).toContain('pocket_left')
-    expect(parts).toContain('hem_left')
-    expect(parts).not.toContain('pocket_right')
-    expect(parts).not.toContain('flap_left')
+  it('puts a single flap button on the left', () => {
+    const parts = shownParts(DEFAULT_SELECTION, trims({ pockets: 1, pocketStyle: 'flap', flapButton: true }))
+    expect(parts).toContain('buttons_flap_left')
+    expect(parts).not.toContain('buttons_flap_right')
   })
 
   it('adds the flap button and its thread only when switched on', () => {

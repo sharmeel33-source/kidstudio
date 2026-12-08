@@ -368,18 +368,14 @@ def low_button(n):
     return bm
 
 
-# ── chest pockets ────────────────────────────────────────────────────────────
-# EXAMPLE shapes for the 3D preview only. These are NOT a factory specification
-# and are never read by the app as measurements. Millimetres of the pattern.
-POCKET = {"from_centre": 105, "below_shoulder": 195, "width": 112, "depth": 125, "point": 13}
-FLAP = {"width": 116, "depth": 38, "point": 14, "above_pocket": 9}
-HEM_DEPTH = 18  # folded band at the mouth of a plain pocket
-POCKET_LIFT, HEM_LIFT, FLAP_LIFT = 0.0018, 0.0026, 0.0040  # metres above the shirt
-STITCH_LIFT = 0.00035
-BEVEL = 1.3  # mm over which an edge rounds down
-STITCH_INSET, STITCH_LENGTH, STITCH_GAP, STITCH_WIDTH = 2.5, 2.4, 0.9, 0.5  # mm
+# ── pocket flap buttons ──────────────────────────────────────────────────────
+# The app draws the pockets itself (src/features/garments/boys-shirt/pocket.ts).
+# Only the flap buttons come from here, placed for the example pocket below:
+# preview only, NOT a factory spec. Keep these in step with pocket.ts.
+POCKET = {"from_centre": 105, "below_shoulder": 195}
+FLAP = {"depth": 38, "above_pocket": 9}
+FLAP_LIFT = 0.0040  # metres above the shirt
 FLAP_BUTTON_SCALE = 0.8
-SHADOW = 1.8  # overall strength of the contact shadows
 
 
 class Cloth:
@@ -428,178 +424,6 @@ def button_line(cloth_bm, buttons):
     return us[len(us) // 2]
 
 
-def outline(width, depth, point):
-    """Corners of a pocket or flap, anticlockwise from the top left (mm, y up)."""
-    w = width / 2
-    corners = [(-w, 0), (-w, -depth)]
-    if point:
-        corners.append((0, -(depth + point)))
-    return corners + [(w, -depth), (w, 0)]
-
-
-def offset(corners, distances):
-    """Move every edge of an outline inwards (+) or outwards (-) by its own distance."""
-    count = len(corners)
-    lines = []
-    for i in range(count):
-        a, b = Vector(corners[i]), Vector(corners[(i + 1) % count])
-        along = (b - a).normalized()
-        lines.append((a + Vector((-along.y, along.x)) * distances[i], along))
-    out = []
-    for i in range(count):
-        (p, r), (q, s) = lines[i - 1], lines[i]
-        cross = r.x * s.y - r.y * s.x
-        k = ((q - p).x * s.y - (q - p).y * s.x) / cross if abs(cross) > 1e-6 else (q - p).dot(r)
-        out.append(p + r * k)
-    return out
-
-
-def steps(low, high, count):
-    """Even positions, with an extra one just inside each end to round the edge."""
-    inner = [low + BEVEL + (high - low - 2 * BEVEL) * i / count for i in range(count + 1)]
-    return [low] + inner + [high]
-
-
-def patch_piece(cloth, centre_u, top_v, width, depth, point, lift, floor=0.0001, rows=18):
-    """A layer of the same cloth, lying on the shirt, with the same pattern position."""
-    bm = bmesh.new()
-    uv = bm.loops.layers.uv.new("UVMap")
-    grid, uvs = [], {}
-    half = width / 2
-    xs = steps(-half, half, 18)
-    if point and not any(abs(x) < 0.01 for x in xs):
-        xs = sorted(xs + [0.0])
-    for i, x in enumerate(xs):
-        bottom = -(depth + (point * (1 - abs(x) / half) if point else 0))
-        column = []
-        ys = steps(bottom, 0, rows)[::-1]
-        for j, y in enumerate(ys):
-            edge = i in (0, len(xs) - 1) or j in (0, len(ys) - 1)
-            u, v = centre_u + x, top_v + y
-            co, normal = cloth.at(u, v)
-            vert = bm.verts.new(co + normal * (floor + (lift - floor) * (0.55 if edge else 1)))
-            uvs[vert] = (u, v)
-            column.append(vert)
-        grid.append(column)
-
-    def face(verts):
-        f = bm.faces.new(verts)
-        for loop in f.loops:
-            loop[uv].uv = uvs[loop.vert]
-
-    for i in range(len(grid) - 1):
-        for j in range(len(grid[0]) - 1):
-            face((grid[i][j], grid[i][j + 1], grid[i + 1][j + 1], grid[i + 1][j]))
-
-    # close the edge down so it has thickness
-    ring = ([c[0] for c in grid] + grid[-1][1:] + [c[-1] for c in grid[::-1]][1:]
-            + grid[0][::-1][1:-1])
-    below = {}
-    for vert in ring:
-        u, v = uvs[vert]
-        co, normal = cloth.at(u, v)
-        low = bm.verts.new(co + normal * floor)
-        uvs[low] = (u, v)
-        below[vert] = low
-    for a, b in zip(ring, ring[1:] + ring[:1]):
-        face((b, a, below[a], below[b]))
-    bm.normal_update()
-    return bm
-
-
-def quad(bm, uv, cloth, centre_u, top_v, corners, lift):
-    verts = []
-    for x, y in corners:
-        co, normal = cloth.at(centre_u + x, top_v + y)
-        verts.append(bm.verts.new(co + normal * lift))
-    f = bm.faces.new(verts)
-    for loop, (x, y) in zip(f.loops, corners):
-        loop[uv].uv = (centre_u + x, top_v + y)
-    return f
-
-
-def stitch_line(cloth, centre_u, top_v, path, lift):
-    """Small separate stitches along a path."""
-    bm = bmesh.new()
-    uv = bm.loops.layers.uv.new("UVMap")
-    for a, b in zip(path, path[1:]):
-        a, b = Vector(a), Vector(b)
-        length = (b - a).length
-        along = (b - a).normalized()
-        side = Vector((-along.y, along.x)) * STITCH_WIDTH / 2
-        count = max(1, round(length / (STITCH_LENGTH + STITCH_GAP)))
-        for i in range(count):
-            start = a + along * (length * i / count + STITCH_GAP / 2)
-            end = a + along * (length * (i + 1) / count - STITCH_GAP / 2)
-            quad(bm, uv, cloth, centre_u, top_v,
-                 [start + side, start - side, end - side, end + side], lift + STITCH_LIFT)
-    bm.normal_update()
-    return bm
-
-
-def contact_shadow(cloth, centre_u, top_v, corners, reach, strength, lift):
-    """A soft dark fringe around an edge.
-
-    Its strength is stored twice: as vertex colour for the Blender renders, and
-    in the UV's u for the app (the exporter drops the vertex colour).
-    """
-    bm = bmesh.new()
-    uv = bm.loops.layers.uv.new("UVMap")
-    shade = bm.loops.layers.float_color.new("shade")
-    # start just under the edge, fade out beyond it
-    rings = [(offset(corners, [0.6] * len(corners)), 1.0),
-             (offset(corners, [-r * 0.5 for r in reach]), 0.45),
-             (offset(corners, [-r * 1.2 for r in reach]), 0.0)]
-    count = len(corners)
-    for edge in range(count):
-        nxt = (edge + 1) % count
-        pieces = max(1, int((Vector(corners[nxt]) - Vector(corners[edge])).length / 6))
-        for i in range(pieces):
-            for (inner, a), (outer, b) in zip(rings, rings[1:]):
-                p = [r[edge].lerp(r[nxt], k / pieces) for r, k in
-                     ((inner, i), (outer, i), (outer, i + 1), (inner, i + 1))]
-                f = quad(bm, uv, cloth, centre_u, top_v, p, lift)
-                for loop, value in zip(f.loops, (a, b, b, a)):
-                    alpha = min(0.85, value * strength[edge] * SHADOW)
-                    loop[shade] = (0, 0, 0, alpha)
-                    loop[uv].uv = (alpha, 0)
-    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
-    bm.normal_update()
-    return bm
-
-
-def edge_light(cloth, centre_u, top_v, corners, strength, lift, floor=0.0001):
-    """A fine rim along the rounded edge. The app fades it in on dark fabrics."""
-    bm = bmesh.new()
-    uv = bm.loops.layers.uv.new("UVMap")
-    shade = bm.loops.layers.float_color.new("shade")
-    outer = offset(corners, [0.0] * len(corners))
-    inner = offset(corners, [BEVEL] * len(corners))
-    low = floor + (lift - floor) * 0.55 + 0.00015
-    high = lift + 0.00015
-    count = len(corners)
-    for edge in range(count):
-        if not strength[edge]:
-            continue
-        nxt = (edge + 1) % count
-        pieces = max(1, int((Vector(corners[nxt]) - Vector(corners[edge])).length / 6))
-        for i in range(pieces):
-            points = [outer[edge].lerp(outer[nxt], i / pieces), inner[edge].lerp(inner[nxt], i / pieces),
-                      inner[edge].lerp(inner[nxt], (i + 1) / pieces),
-                      outer[edge].lerp(outer[nxt], (i + 1) / pieces)]
-            verts = []
-            for (x, y), height in zip(points, (low, high, high, low)):
-                co, normal = cloth.at(centre_u + x, top_v + y)
-                verts.append(bm.verts.new(co + normal * height))
-            f = bm.faces.new(verts)
-            for loop, (x, y), alpha in zip(f.loops, points, (1.0, 0.25, 0.25, 1.0)):
-                loop[uv].uv = (alpha * strength[edge], 0)
-                loop[shade] = (1, 1, 1, alpha * strength[edge])
-    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
-    bm.normal_update()
-    return bm
-
-
 def flat_button_uvs(button, cloth_points):
     """Maps a button's face onto the square 0..1, for the wood grain."""
     centre, _, x, y, _, radius = button_frame(button, cloth_points)
@@ -608,26 +432,6 @@ def flat_button_uvs(button, cloth_points):
         for loop in f.loops:
             d = loop.vert.co - centre
             loop[uv].uv = (0.5 + d.dot(x) / (2 * radius), 0.5 + d.dot(y) / (2 * radius))
-
-
-def shadow_material():
-    m = bpy.data.materials.get("shadow") or bpy.data.materials.new("shadow")
-    m.use_nodes = True
-    m.blend_method = "BLEND"
-    nodes, links = m.node_tree.nodes, m.node_tree.links
-    nodes.clear()
-    attribute = nodes.new("ShaderNodeVertexColor")
-    attribute.layer_name = "shade"
-    clear = nodes.new("ShaderNodeBsdfTransparent")
-    black = nodes.new("ShaderNodeEmission")
-    black.inputs["Color"].default_value = (0, 0, 0, 1)
-    mix = nodes.new("ShaderNodeMixShader")
-    out = nodes.new("ShaderNodeOutputMaterial")
-    links.new(attribute.outputs["Alpha"], mix.inputs["Fac"])
-    links.new(clear.outputs[0], mix.inputs[1])
-    links.new(black.outputs[0], mix.inputs[2])
-    links.new(mix.outputs[0], out.inputs["Surface"])
-    return m
 
 
 # ── button stitching ─────────────────────────────────────────────────────────
@@ -681,61 +485,17 @@ def moved_button(template, cloth_points, point, normal):
     return bm
 
 
-def build_pockets(col, sheets, front_l, front_r, front_buttons, fabric, button, topstitch):
+def build_flap_buttons(col, sheets, front_l, front_r, front_buttons, button):
     cloth_points = [v.co.copy() for key in (front_l, front_r) for v in sheets[key].verts]
-    shadow = shadow_material()
-    light = material("edge", (1, 1, 1), 0.8)
     flap_buttons = {}
     for side, key, sign in (("left", front_l, 1), ("right", front_r, -1)):
         cloth = Cloth(sheets[key])
         u = button_line(sheets[key], front_buttons) + sign * POCKET["from_centre"]
-        top = cloth.top - POCKET["below_shoulder"]
-
-        def add(name, bm, mat):
-            make_object(col, name + "_" + side, bm, mat)
-
-        # pocket: stitched down both sides and the bottom
-        shape = (POCKET["width"], POCKET["depth"], POCKET["point"])
-        edge = outline(*shape)
-        sides = [STITCH_INSET] * (len(edge) - 1) + [0]
-        add("pocket", patch_piece(cloth, u, top, *shape, POCKET_LIFT), fabric)
-        add("stitching_pocket", stitch_line(cloth, u, top, offset(edge, sides), POCKET_LIFT), topstitch)
-        add("shadow_pocket", contact_shadow(
-            cloth, u, top, edge, [2.6, 3.8, 3.8, 2.6, 1.2], [0.34, 0.45, 0.45, 0.30, 0.15], 0.00018), shadow)
-
-        add("edge_pocket", edge_light(cloth, u, top, edge, [1, 1, 1, 1, 0], POCKET_LIFT), light)
-
-        # plain style: a folded hem band across the mouth, with its own stitching
-        hem = (POCKET["width"], HEM_DEPTH, 0)
-        add("hem", patch_piece(cloth, u, top, *hem, HEM_LIFT, floor=POCKET_LIFT, rows=3), fabric)
-        low = -HEM_DEPTH + STITCH_INSET
-        reach = POCKET["width"] / 2 - STITCH_INSET
-        # the side seams carry on up through the hem
-        lines = [stitch_line(cloth, u, top, path, HEM_LIFT) for path in
-                 ([(-reach, low), (reach, low)], [(-reach, 0), (-reach, -HEM_DEPTH)],
-                  [(reach, 0), (reach, -HEM_DEPTH)])]
-        add("stitching_hem", join_bm(lines), topstitch)
-        add("shadow_hem", contact_shadow(
-            cloth, u, top, outline(*hem), [0.4, 2.8, 0.4, 0.4], [0.0, 0.42, 0.0, 0.0],
-            POCKET_LIFT + 0.00012), shadow)
-        add("edge_hem", edge_light(cloth, u, top, outline(*hem), [1, 1, 1, 0], HEM_LIFT, POCKET_LIFT), light)
-
-        # flap: stitched all round, with a shadow falling on the pocket
-        flap_top = top + FLAP["above_pocket"]
-        flap = (FLAP["width"], FLAP["depth"], FLAP["point"])
-        edge = outline(*flap)
-        inner = offset(edge, [STITCH_INSET] * len(edge))
-        add("flap", patch_piece(cloth, u, flap_top, *flap, FLAP_LIFT), fabric)
-        add("stitching_flap", stitch_line(cloth, u, flap_top, inner + inner[:1], FLAP_LIFT), topstitch)
-        add("shadow_flap", contact_shadow(
-            cloth, u, flap_top, edge, [2.4, 5.0, 5.0, 2.4, 1.4], [0.30, 0.55, 0.55, 0.28, 0.18],
-            POCKET_LIFT + 0.00025), shadow)
-        add("edge_flap", edge_light(cloth, u, flap_top, edge, [1, 1, 1, 1, 0.4], FLAP_LIFT), light)
-
+        flap_top = cloth.top - POCKET["below_shoulder"] + FLAP["above_pocket"]
         point, normal = cloth.at(u, flap_top - FLAP["depth"] + 2)
         placed = moved_button(front_buttons[1], cloth_points, point + normal * FLAP_LIFT, normal)
         flap_buttons[side] = placed
-        add("buttons_flap", join_bm([placed.copy()]), button)
+        make_object(col, "buttons_flap_" + side, join_bm([placed.copy()]), button)
     return flap_buttons
 
 
@@ -791,7 +551,6 @@ def build():
         "buttons_cuff_right": [low[n] for n in cuff_buttons if centre_x(low[n]) <= 0],
     }
     thread = material("thread", (0.22, 0.21, 0.2), 0.8)
-    topstitch = material("topstitch", (0.16, 0.15, 0.14), 0.7)
     for parts in groups.values():
         for p in parts:
             if not p.loops.layers.uv.active:
@@ -802,13 +561,10 @@ def build():
         for p in parts:
             flat_button_uvs(p, cloth)
 
-    flap_buttons = build_pockets(col, sheets, front_l, front_r, groups["buttons_front"],
-                                 fabric, button, topstitch)
+    flap_buttons = build_flap_buttons(col, sheets, front_l, front_r, groups["buttons_front"], button)
     for side, placed in flap_buttons.items():
-        groups_for_thread = [placed]
-        cloth = [v.co.copy() for v in O["flap_" + side].data.vertices]
-        make_object(col, "thread_flap_" + side,
-                    join_bm([cross_stitch(b, cloth) for b in groups_for_thread]), thread)
+        under = [v.co.copy() for key in (front_l, front_r) for v in sheets[key].verts]
+        make_object(col, "thread_flap_" + side, cross_stitch(placed, under), thread)
         placed.free()
 
     cloth = [v.co.copy() for key, sheet in sheets.items() for v in sheet.verts]
@@ -843,7 +599,7 @@ def export():
         o.hide_set(False)
         o.select_set(True)
     bpy.ops.export_scene.gltf(filepath=os.path.normpath(target), export_format="GLB",
-                              use_selection=True, export_yup=True, export_colors=True)
+                              use_selection=True, export_yup=True)
 
 
 result = build()
