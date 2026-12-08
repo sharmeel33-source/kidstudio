@@ -154,8 +154,10 @@ Update the checkboxes in this file when a phase is complete.
 ## 9. Current state (December 2026)
 
 Phases 0-4 are done. Phase 5 is part done. Stage 1 (buttons and pockets) is DONE and
-tested by me (9 Dec 2026). Checks: `npm run build` and `npm test`. Don't start the dev
-server. Commit and push after each stage.
+tested by me (9 Dec 2026). Stage 2 Features 1-3 are DONE and tested by me (9 Dec 2026).
+NEXT: Feature 4 (pocket and button checks in "Ready for factory?"), then Feature 5
+(product description). Checks: `npm run build` and `npm test`. Don't start the dev
+server. Commit and push after each feature.
 
 ### Done in Stage 1
 - Buttons: colour (picker, swatches, match fabric), finish (matte, glossy, pearl, wood,
@@ -164,37 +166,33 @@ server. Commit and push after each stage.
   width, height and higher/lower sliders plus S/M/L.
 - All of it is PREVIEW ONLY — not a factory spec.
 
-### Next: Stage 2, AI features (show the plan first and wait for my OK)
-1. Fabric advisor: "looks great as…" garment ideas (unsupported ones "coming soon"), best
-   sleeve/collar/pocket style, fabrics in the library that pair well.
-2. Button & colour advisor: fabric's main colours (no AI), then 2-3 button colour +
-   finish options, thread colour and logo colour with reasons. Preview, then Apply.
-3. Label reader: pre-fill fabric details from the label photo as suggestions I confirm.
-4. "Ready for factory?" additions (the check already exists; add only what is missing).
-5. Product description writer (editable).
-- Chat ("Ask KIDSTUDIO") is skipped for now.
-- Rules: AI only suggests, nothing changes until Apply; never invent measurements; cache
-  results; respect usage limits; same fallback chain; SQL with grants + RLS; tell me
-  when the function needs redeploying.
+### Stage 2, AI features (one at a time: show the plan first and wait for my OK)
 
-### Stage 2 progress
-1. Fabric advisor: built and tested (Fabrics page and studio Advice tab), `kind: 'fabric'`
-  in the function. No SQL. Rules and lists: `src/features/advisor/fabric.ts`.
-  Pairings: at most 5 candidates, sent as one sheet of 256 px thumbnails (keeps every
-  request to two pictures for the Cloudflare backup). Only pairs the AI rates "good" are
-  shown, each with a use; "no good match" is a normal answer. Without the AI no pairs
-  are shown.
+Rules: AI only suggests, nothing changes until Apply; never invent measurements; cache
+results; respect usage limits; same fallback chain; SQL with grants + RLS; tell me when
+the function needs redeploying. Chat ("Ask KIDSTUDIO") is skipped for now.
 
-2. Button & colour advisor: built and tested (`kind: 'colours'`, `looks.ts`,
-  studio Advice tab, shortcut in the Shirt tab's Buttons section). 2-3 looks; thread also
-  stitches pockets; the logo's main colour changes only if "Also change logo colour" is
-  ticked. The old button/thread/logo lists under "Fabric colours" are gone. No SQL.
+DONE and tested (9 Dec 2026). No SQL was needed for any of them.
+1. Fabric advisor (Fabrics page and studio Advice tab; `kind: 'fabric'`;
+   `src/features/advisor/fabric.ts`). Pairings: at most 5 candidates, sent as one sheet of
+   256 px thumbnails (keeps every request to two pictures for the Cloudflare backup).
+   Only pairs the AI rates "good" are shown, each with a use; "no good match" is a normal
+   answer. Without the AI no pairs are shown.
+2. Button & colour advisor (studio Advice tab, shortcut in the Shirt tab's Buttons
+   section; `kind: 'colours'`; `looks.ts`). 2-3 looks; the thread also stitches pockets;
+   the logo's main colour changes only if "Also change logo colour" is ticked.
+3. Label reader (editor's Details step and the fabric's pop-up; `kind: 'label'`;
+   `src/features/fabrics/label/`). Optional crop first, its own consent (a label shows
+   supplier and ref numbers), nothing is filled until tapped, typed values are replaced
+   only with "Replace", and a width with no printed unit gets "inch"/"cm" buttons, never
+   a guess.
 
-3. Label reader: built, awaiting my test (`kind: 'label'`, `src/features/fabrics/label/`).
-  In the editor's Details step and on the fabric's pop-up. Crop first (optional), its own
-  consent (a label shows supplier and ref numbers), nothing is filled until tapped, typed
-  values are never overwritten without "Replace", and a width with no printed unit gets
-  "inch"/"cm" buttons, never a guess. No SQL.
+TO DO
+4. "Ready for factory?" (`src/features/advisor/AdviceTab.tsx`, rules in `rules.ts`;
+   it already works without AI): add checks for pockets and buttons. Don't duplicate
+   existing checks. Pocket size/position and button counts are not known: never invent.
+5. Product description writer: a short, editable online-store / Instagram description
+   for a design.
 
 ### 3D shirt (modular model)
 - `public/models/boys-shirt.glb`, built by `model-source/build_shirt.py` from
