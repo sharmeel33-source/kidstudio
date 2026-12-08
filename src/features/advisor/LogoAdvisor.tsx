@@ -56,6 +56,7 @@ export default function LogoAdvisor({
   const [chosenSize, setChosenSize] = useState<string | null>(null)
   const [shown, setShown] = useState<Shown[] | null>(null)
   const [thinking, setThinking] = useState(false)
+  const [slow, setSlow] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [asking, setAsking] = useState(false)
   const fabricColours = useFabricColours(fabric?.storage_path ?? null, fabric?.imageUrl ?? null)
@@ -99,6 +100,7 @@ export default function LogoAdvisor({
     if (!useAi || !all.length || !fabric?.imageUrl || !Array.isArray(fabricColours)) return
 
     setThinking(true)
+    const slowTimer = setTimeout(() => setSlow(true), 4000)
     try {
       const picture = await loadImage(fabric.imageUrl)
       const { colours, shaded } = logoColours(art)
@@ -143,6 +145,8 @@ export default function LogoAdvisor({
     } catch {
       setMessage('The AI could not be asked. These suggestions come from the built-in checks.')
     } finally {
+      clearTimeout(slowTimer)
+      setSlow(false)
       setThinking(false)
     }
   }
@@ -179,7 +183,7 @@ export default function LogoAdvisor({
         disabled={!ready || thinking}
         onClick={() => (hasAiConsent() ? suggest(true) : setAsking(true))}
       >
-        <Sparkles size={16} /> {thinking ? 'Asking the AI…' : shown ? 'Suggest again' : 'Suggest options'}
+        <Sparkles size={16} /> {thinking ? (slow ? 'Still thinking…' : 'Asking the AI…') : shown ? 'Suggest again' : 'Suggest options'}
       </Button>
 
       {message && <p className="rounded-xl bg-accent-soft px-3 py-2 text-sm text-text">{message}</p>}

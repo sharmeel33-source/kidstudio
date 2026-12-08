@@ -21,6 +21,7 @@ const CORS = {
 const MAX_FACTS_CHARS = 12_000
 const MAX_IMAGE_CHARS = 1_500_000 // base64, about 1 MB of picture
 const MAX_IMAGES = 2
+const MODEL_TIMEOUT_MS = 9_000 // a slow model gives way to the fallback
 
 type Facts = Record<string, unknown>
 
@@ -107,7 +108,7 @@ async function askGemini(key: string, model: string, kind: Kind, schema: object,
   const response = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
     method: 'POST',
     headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json', 'Api-Revision': '2026-05-20' },
-    signal: AbortSignal.timeout(30_000),
+    signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
     body: JSON.stringify({
       model,
       store: false, // Google does not keep the request for later retrieval
@@ -122,11 +123,12 @@ async function askGemini(key: string, model: string, kind: Kind, schema: object,
 
   if (!response.ok) {
     const detail = (await response.text()).slice(0, 500)
-    if (response.status === 429) throw new AiError('busy', detail)
+    const reason = `${response.status} ${detail}`
+    if (response.status === 429 || response.status === 503) throw new AiError('busy', reason)
     if (response.status === 401 || response.status === 403 || /api[ _]?key/i.test(detail)) {
-      throw new AiError('not_set_up', detail)
+      throw new AiError('not_set_up', reason)
     }
-    throw new AiError('failed', `${response.status} ${detail}`)
+    throw new AiError('failed', reason)
   }
 
   const body = await response.json()
@@ -155,6 +157,10 @@ function secretKey(): string {
   return current ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 }
 
+/** Error text for the logs: short, with any long key-like or picture-like run removed. */
+const forLog = (text: string) =>
+  text.replace(/[A-Za-z0-9+/_=-]{30,}/g, '[removed]').replace(/\s+/g, ' ').slice(0, 200)
+
 const reply = (body: object, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
 
@@ -179,13 +185,16 @@ async function handle(request: Request): Promise<Response> {
 
   // a saved answer costs nothing
   const key = await sha256(`${kind.version}:${factsText}`)
-  const saved = await db.from('ai_cache').select('result')
+  const saved = await db.from('ai_cache').select('result, model')
     .eq('user_id', user.id).eq('kind', body.kind).eq('key', key).maybeSingle()
   if (saved.error) {
     console.error('ai_cache', saved.error.message)
     return reply({ ok: false, code: 'not_set_up' })
   }
-  if (saved.data) return reply({ ok: true, result: saved.data.result, cached: true })
+  if (saved.data) {
+    console.log(`saved answer reused, first given by ${saved.data.model}`)
+    return reply({ ok: true, result: saved.data.result, cached: true })
+  }
 
   const apiKey = Deno.env.get('GEMINI_API_KEY')
   if (!apiKey) return reply({ ok: false, code: 'not_set_up' })
@@ -207,16 +216,20 @@ async function handle(request: Request): Promise<Response> {
   ]
   let code: 'not_set_up' | 'busy' | 'failed' = 'failed'
   for (const model of models) {
+    const started = Date.now()
     try {
       const result = kind.clean(await askGemini(apiKey, model, kind, schema, factsText, images), facts)
       if (!result) throw new AiError('failed', 'The answer did not match what was asked.')
       const stored = await db.from('ai_cache')
         .upsert({ user_id: user.id, kind: body.kind, key, result, model })
       if (stored.error) console.error('ai_cache', stored.error.message)
+      console.log(`answered by ${model} in ${Date.now() - started} ms`)
       return reply({ ok: true, result, cached: false, remaining: taken.data })
     } catch (error) {
-      code = error instanceof AiError ? error.code : 'failed'
-      console.error(model, (error as Error).message)
+      const timedOut = (error as Error).name === 'TimeoutError'
+      code = error instanceof AiError ? error.code : timedOut ? 'busy' : 'failed'
+      const reason = timedOut ? 'timed out' : forLog((error as Error).message)
+      console.error(`${model} failed after ${Date.now() - started} ms: ${reason}`)
       if (code === 'not_set_up') break // the same key would fail again
     }
   }
