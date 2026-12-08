@@ -211,6 +211,10 @@ Phase 4 is done and tested. Next up: Phase 5. Checks: `npm run build` and `npm t
 - Lesson: every new table needs BOTH grants for `authenticated` AND Row Level Security
   with policies. New storage buckets need policies too.
 - After any database change, give me the exact SQL to run (file path + the SQL itself).
+- The Gemini API key is stored only as the Supabase Edge Function secret `GEMINI_API_KEY`.
+  Never put it in the code, `.env.local`, CLAUDE.md or git.
+- Changing `supabase/functions/ai-advisor/index.ts` does nothing until the function is
+  redeployed (Supabase dashboard → Edge Functions → ai-advisor → Code → Deploy).
 
 ## 10. Open items
 
