@@ -4,7 +4,6 @@ import { z } from 'zod'
 import { Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 import { abovePocket, startingPlace, type ShirtFrames } from '@/features/garments/boys-shirt/placement'
 import { pocketSummary, type Trims } from '@/features/garments/boys-shirt/trims'
@@ -18,10 +17,11 @@ import { artPath, type LogoArt } from '@/features/logos/logoArt'
 import { sizeLabels } from '@/features/logos/standards/schema'
 import { useStandards } from '@/features/logos/standards/useStandards'
 import type { FabricWithUrl, LogoWithUrl } from '@/types/database'
-import { aiImage, askAdvisor, giveAiConsent, hasAiConsent, withoutMeasurements } from './ai'
+import { aiImage, askAdvisor, hasAiConsent, withoutMeasurements } from './ai'
 import { colourName, fromHex } from './colour'
 import { buildOptions, optionTitle, type LogoOption, type OptionChanges } from './options'
-import { logoColours, useFabricColours } from './pictures'
+import AiConsentDialog from './AiConsentDialog'
+import { loadImage, logoColours, useFabricColours } from './pictures'
 
 interface Props {
   placement: Placement
@@ -42,14 +42,6 @@ const answerSchema = z.object({
 })
 
 interface Shown { option: LogoOption; reason: string | null }
-
-async function loadImage(url: string) {
-  const image = new Image()
-  image.crossOrigin = 'anonymous'
-  image.src = url
-  await image.decode()
-  return image
-}
 
 export default function LogoAdvisor({
   placement, logo, art, fabric, shirt, trims, frames, previewId, onPreview, onApply,
@@ -245,23 +237,7 @@ export default function LogoAdvisor({
         Thread and ink colours are screen colours, not codes.
       </p>
 
-      <Dialog open={asking} onOpenChange={setAsking}>
-        <DialogContent className="w-[calc(100%-2rem)] sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Send pictures to an AI service?</DialogTitle>
-            <DialogDescription>
-              To make suggestions, your logo and fabric pictures and some design details are sent to Google’s AI
-              (Gemini), or to Cloudflare’s AI if Google’s is busy. On the free service Google may use them to
-              improve its products, and people there may see them. Cloudflare says it does not use them to train
-              AI. AI suggestions can be wrong.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex flex-col gap-2">
-            <Button type="button" onClick={() => { giveAiConsent(); suggest(true) }}>OK, use the AI</Button>
-            <Button variant="outline" type="button" onClick={() => suggest(false)}>No, built-in checks only</Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <AiConsentDialog open={asking} onOpenChange={setAsking} onChoose={suggest} />
     </section>
   )
 }

@@ -1,8 +1,9 @@
 /** The design studio: build a shirt, place logos on it, save it. */
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom'
+import { Link, useBlocker, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Plus, Save, Shirt, ZoomIn, ZoomOut } from 'lucide-react'
 import { toast } from 'sonner'
+import { z } from 'zod'
 import EmptyState from '@/components/EmptyState'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -37,6 +38,8 @@ import ShirtTab from './studio/ShirtTab'
 import PlacementEditor from './studio/PlacementEditor'
 import LogoPickerDialog from './studio/LogoPickerDialog'
 import AdviceTab from '@/features/advisor/AdviceTab'
+import FabricAdvisor from '@/features/advisor/FabricAdvisor'
+import { shirtStyleSchema, withStyle, type ShirtStyle } from '@/features/advisor/fabric'
 import LogoAdvisor from '@/features/advisor/LogoAdvisor'
 import type { OptionChanges } from '@/features/advisor/options'
 import { recolour } from '@/features/logos/recolour'
@@ -60,6 +63,16 @@ const toDraft = (row: DesignRow): Draft => ({
   trims: trimsOf(row),
 })
 
+/** sent by the fabric advisor's "Try on the shirt" */
+const suggestedSchema = z.object({ fabricId: z.string(), style: shirtStyleSchema })
+
+function newDraft(state: unknown): Draft {
+  const suggested = suggestedSchema.safeParse(state)
+  if (!suggested.success) return NEW_DRAFT
+  const { fabricId, style } = suggested.data
+  return { ...NEW_DRAFT, fabricId, ...withStyle(NEW_DRAFT.trims, style) }
+}
+
 const Skeleton = () => <div className="h-[60vh] animate-pulse rounded-2xl bg-surface-muted" />
 
 export default function StudioPage() {
@@ -67,7 +80,8 @@ export default function StudioPage() {
   // The studio stays open when a new design gets its id on first save,
   // so only the id it was opened with decides what to load.
   const [openedId] = useState(id === 'new' ? null : id!)
-  const [initial, setInitial] = useState<Draft | null>(openedId ? null : NEW_DRAFT)
+  const { state } = useLocation()
+  const [initial, setInitial] = useState<Draft | null>(() => (openedId ? null : newDraft(state)))
   const [failure, setFailure] = useState<string | null>(null)
 
   useEffect(() => {
@@ -126,6 +140,8 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
   const [closeUp, setCloseUp] = useState(false)
   /** an advisor option shown on the shirt but not applied */
   const [preview, setPreview] = useState<{ placementId: string; id: string; changes: OptionChanges } | null>(null)
+  /** a suggested shirt style shown but not applied, for one fabric */
+  const [stylePreview, setStylePreview] = useState<{ fabricId: string; style: ShirtStyle } | null>(null)
 
   const { frames } = useShirtMeshes(draft.shirt.sleeve, draft.trims)
   const art = useLogoArt(logos, draft.placements.map(p => p.logo_id))
@@ -142,6 +158,9 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
   const originalArt = selected ? art.get(selected.logo_id) : undefined
   // leaving the Logos tab or picking another logo ends the preview
   const showing = tab === 'logos' && preview?.placementId === selectedId ? preview : null
+  const showingStyle = tab === 'advice' && stylePreview?.fabricId === fabricId ? stylePreview.style : null
+  const previewing = !!showing || !!showingStyle
+  const onShirt = showingStyle ? withStyle(draft.trims, showingStyle) : draft
   const selectedInLibrary = !!selected && logos.some(l => l.id === selected.logo_id)
 
   const dirty = JSON.stringify(draft) !== saved
@@ -365,8 +384,8 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
           maxLength={120}
           className="h-11 min-w-0 flex-1 rounded-xl border border-transparent bg-transparent px-3 font-heading text-lg font-semibold text-text outline-none hover:border-border focus:border-accent"
         />
-        <Button type="button" onClick={save} disabled={saving || fabricsLoading || !!showing || (!dirty && designId !== null)}>
-          <Save size={16} /> {saving ? 'Saving…' : showing ? 'Previewing' : dirty || !designId ? 'Save' : 'Saved'}
+        <Button type="button" onClick={save} disabled={saving || fabricsLoading || previewing || (!dirty && designId !== null)}>
+          <Save size={16} /> {saving ? 'Saving…' : previewing ? 'Previewing' : dirty || !designId ? 'Save' : 'Saved'}
         </Button>
       </div>
 
@@ -376,8 +395,8 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
           <ShirtViewer
             onFullView={() => setCloseUp(false)}
             fabric={fabric}
-            selection={draft.shirt}
-            trims={draft.trims}
+            selection={onShirt.shirt}
+            trims={onShirt.trims}
             focus={focus}
             captureRef={captureRef}
             logos={{
@@ -391,7 +410,7 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
             }}
             className="h-[46dvh] w-full rounded-none lg:h-[calc(100dvh-6rem)] lg:rounded-r-2xl"
           />
-          {showing && (
+          {previewing && (
             <p className="pointer-events-none absolute left-3 top-14 z-10 rounded-full bg-accent-soft px-3 py-1.5 text-xs font-semibold text-text">
               Preview — not applied
             </p>
@@ -441,20 +460,59 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
               onLook={lookAtTrim}
             />
           ) : tab === 'advice' ? (
-            <AdviceTab
-              designName={draft.name}
-              fabric={fabric}
-              placements={draft.placements}
-              logos={logos}
-              artOf={artOf}
-              frames={frames}
-              outerOf={outerOf}
-              buttonColour={draft.trims.buttonColour}
-              onButtonColour={buttonColour => setDraft(d => ({ ...d, trims: { ...d.trims, buttonColour } }))}
-              onWidth={(placementId, width_mm) => patch(placementId, {
-                width_mm: Math.min(MAX_WIDTH_MM, Math.max(MIN_WIDTH_MM, width_mm)),
-              })}
-            />
+            <div className="flex flex-col gap-4">
+              {fabric && (
+                <FabricAdvisor
+                  key={fabric.id}
+                  fabric={fabric}
+                  fabrics={fabrics}
+                  styleActions={style => {
+                    const suggested = shirtStyleSchema.parse(style) // without the reason
+                    const on = JSON.stringify(showingStyle) === JSON.stringify(suggested)
+                    return (
+                      <div className="flex gap-2">
+                        <Button
+                          variant="outline"
+                          type="button"
+                          onClick={() => {
+                            setStylePreview(on ? null : { fabricId: fabric.id, style: suggested })
+                            setCloseUp(false)
+                            setFocus(f => ({ x: 0, z: 1, key: (f?.key ?? 0) + 1 }))
+                          }}
+                        >
+                          {on ? 'Stop preview' : 'Preview'}
+                        </Button>
+                        <Button
+                          type="button"
+                          className="flex-1"
+                          onClick={() => {
+                            setStylePreview(null)
+                            setDraft(d => ({ ...d, ...withStyle(d.trims, style) }))
+                            toast.success('Applied. Remember to save the design.')
+                          }}
+                        >
+                          Apply
+                        </Button>
+                      </div>
+                    )
+                  }}
+                />
+              )}
+              <AdviceTab
+                designName={draft.name}
+                fabric={fabric}
+                placements={draft.placements}
+                logos={logos}
+                artOf={artOf}
+                frames={frames}
+                outerOf={outerOf}
+                buttonColour={draft.trims.buttonColour}
+                onButtonColour={buttonColour => setDraft(d => ({ ...d, trims: { ...d.trims, buttonColour } }))}
+                onWidth={(placementId, width_mm) => patch(placementId, {
+                  width_mm: Math.min(MAX_WIDTH_MM, Math.max(MIN_WIDTH_MM, width_mm)),
+                })}
+              />
+            </div>
           ) : (
             <div className="flex flex-col gap-4">
               <div className="flex flex-wrap gap-2">

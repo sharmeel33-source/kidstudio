@@ -67,7 +67,10 @@ export default function FabricsPage() {
 
       {viewing && (
         <FabricDetailsDialog
+          key={viewing.id}
           fabric={viewing}
+          fabrics={fabrics}
+          onOpenFabric={setViewing}
           onClose={() => setViewing(null)}
           onEdit={() => { setViewing(null); setEditing({ fabric: viewing }) }}
         />

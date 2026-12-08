@@ -177,6 +177,11 @@ server. Commit and push after each stage.
   results; respect usage limits; same fallback chain; SQL with grants + RLS; tell me
   when the function needs redeploying.
 
+### Stage 2 progress
+1. Fabric advisor: built (Fabrics page and studio Advice tab), `kind: 'fabric'` in the
+  function. Awaiting my test after redeploying. No SQL. Rules and lists:
+  `src/features/advisor/fabric.ts`.
+
 ### 3D shirt (modular model)
 - `public/models/boys-shirt.glb`, built by `model-source/build_shirt.py` from
   `model-source/shirt-working.blend` (Blender).
@@ -261,8 +266,9 @@ server. Commit and push after each stage.
 - Daily AI limit: 40 per user, 100 in total (optional secrets `AI_DAILY_LIMIT`,
   `AI_TOTAL_DAILY_LIMIT`). Answers are cached in `ai_cache`.
 - Other optional secrets: `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, `CLOUDFLARE_MODEL`.
-- The Cloudflare backup is proven (8 Dec 2026). The temporary `AI_BACKUP_ONLY` secret is
-  deleted; its test code is still in the function and can be removed.
+- The Cloudflare backup is proven (8 Dec 2026). Keep the `AI_BACKUP_ONLY` test switch in
+  the function for checking it later: off unless the owner sets that secret to `yes`,
+  and the secret is deleted again after testing.
 - The "Built with Llama" line on `/about` is required while llama-4-scout is used.
 - Changing `supabase/functions/ai-advisor/index.ts` does nothing until the function is
   redeployed (Supabase dashboard → Edge Functions → ai-advisor → Code → Deploy).
@@ -273,6 +279,9 @@ server. Commit and push after each stage.
   to kids' scale; never use it for measurements.
 - Compress the GLB (about 1.8 MB now) before launch.
 - Deploy to Cloudflare Pages (not done yet).
-- Turn off Supabase new sign-ups and invite users before deploying online.
+- The app will be PUBLIC, with protection. This is a separate task, to be done before
+  deploying online: CAPTCHA, per-user AI limits and an owner role. Sign-ups stay on.
+  As part of it, re-check the AI privacy terms: Gemini's free tier was accepted on the
+  basis that nobody uses the app from the EU/EEA, UK or Switzerland.
 - Not yet known: my real size chart, logo placement standards, pocket size/position and
   button counts. Ask; never invent them.
