@@ -185,7 +185,7 @@ server. Commit and push after each stage.
   shown, each with a use; "no good match" is a normal answer. Without the AI no pairs
   are shown.
 
-2. Button & colour advisor: built, awaiting my test (`kind: 'colours'`, `looks.ts`,
+2. Button & colour advisor: built and tested (`kind: 'colours'`, `looks.ts`,
   studio Advice tab, shortcut in the Shirt tab's Buttons section). 2-3 looks; thread also
   stitches pockets; the logo's main colour changes only if "Also change logo colour" is
   ticked. The old button/thread/logo lists under "Fabric colours" are gone. No SQL.
