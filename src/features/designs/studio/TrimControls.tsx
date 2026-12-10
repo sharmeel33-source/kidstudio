@@ -2,7 +2,7 @@
 import { Sparkles, ZoomIn } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { colourName, toHex } from '@/features/advisor/colour'
+import { colourNames, toHex } from '@/features/advisor/colour'
 import { useFabricColours } from '@/features/advisor/pictures'
 import {
   BUTTON_SWATCHES, FINISH_LABELS, FINISHES, MODEL_BUTTON_HEX, POCKET_COUNT_LABELS, POCKET_COUNTS,
@@ -27,7 +27,7 @@ interface Swatch { name: string; hex: string }
 export default function TrimControls({ trims, onTrims, fabric, onLook, onSuggestColours }: Props) {
   const colours = useFabricColours(fabric?.storage_path ?? null, fabric?.imageUrl ?? null)
   const fromFabric: Swatch[] = Array.isArray(colours)
-    ? colours.map(c => ({ name: colourName(c.rgb), hex: toHex(c.rgb) }))
+    ? colourNames(colours.map(c => c.rgb)).map((name, i) => ({ name, hex: toHex(colours[i].rgb) }))
     : []
   const set = (changes: Partial<Trims>) => onTrims({ ...trims, ...changes })
 

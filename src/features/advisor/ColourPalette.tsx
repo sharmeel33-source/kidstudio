@@ -1,6 +1,6 @@
 /** The fabric's main colours, read from its picture. */
 import { SectionTitle } from '@/features/designs/studio/controls'
-import { colourName, toHex } from './colour'
+import { colourNames, toHex } from './colour'
 import type { FabricColours } from './pictures'
 
 export default function ColourPalette({ colours }: { colours: FabricColours }) {
@@ -8,14 +8,15 @@ export default function ColourPalette({ colours }: { colours: FabricColours }) {
   if (colours === 'error') {
     return <p className="text-sm text-text-muted">The fabric picture could not be read, so there are no colours to show.</p>
   }
+  const names = colourNames(colours.map(c => c.rgb))
   return (
     <div className="flex flex-col gap-3">
       <SectionTitle>Fabric colours</SectionTitle>
       <div className="flex flex-wrap gap-3">
-        {colours.map(c => (
+        {colours.map((c, i) => (
           <div key={toHex(c.rgb)} className="flex flex-col items-center gap-1 text-xs text-text-muted">
             <span className="h-11 w-11 rounded-full border border-border" style={{ backgroundColor: toHex(c.rgb) }} />
-            {colourName(c.rgb)}
+            {names[i]}
           </div>
         ))}
       </div>

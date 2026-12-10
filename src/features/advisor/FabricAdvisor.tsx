@@ -8,7 +8,7 @@ import { COLLAR_OPTIONS, SLEEVE_OPTIONS } from '@/features/garments/boys-shirt/c
 import type { FabricWithUrl } from '@/types/database'
 import { aiImage, aiSheet, askAdvisor, hasAiConsent, withoutMeasurements } from './ai'
 import AiConsentDialog from './AiConsentDialog'
-import { colourName, type ColourShare } from './colour'
+import { colourNames, type ColourShare } from './colour'
 import {
   GARMENT_IDEAS, PAIRING_USES, POCKET_CHOICES, pairingUseSchema, patternSize, ruleStyle, shirtStyleSchema,
   SHORTLIST, shortlist, styleLabel, type PairingUse, type ShirtStyle,
@@ -45,8 +45,10 @@ interface Shown {
 /** The most other fabrics whose colours are compared. */
 const LIBRARY_LIMIT = 40
 
-const colourFacts = (colours: ColourShare[]) =>
-  colours.map(c => ({ name: colourName(c.rgb), percent: Math.round(c.share * 100) }))
+const colourFacts = (colours: ColourShare[]) => {
+  const names = colourNames(colours.map(c => c.rgb))
+  return colours.map((c, i) => ({ name: names[i], percent: Math.round(c.share * 100) }))
+}
 
 const choices = (record: Record<string, { label: string }>) =>
   Object.entries(record).map(([id, { label }]) => ({ id, label }))

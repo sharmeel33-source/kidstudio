@@ -8,7 +8,7 @@ import { withoutMeasurements } from './ai'
 import { buildOptions, colourSwaps, type OptionInput } from './options'
 import type { Standard } from '@/features/logos/standards/schema'
 import type { Fabric } from '@/types/database'
-import { colourName, fromHex, toHex, type ColourShare } from './colour'
+import { colourName, colourNames, fromHex, toHex, type ColourShare } from './colour'
 import { mainColours, matchingColours } from './palette'
 import {
   contrastCheck, fabricChecks, fitChecks, isBusy, methodChecks, standardCheck, trimChecks, verdict,
@@ -21,6 +21,14 @@ describe('colours', () => {
   it('converts and names colours', () => {
     expect(toHex(fromHex('#1f2a4a'))).toBe('#1f2a4a')
     expect(colourName([30, 40, 70])).toBe('Navy')
+  })
+
+  it('gives colours shown together distinct names', () => {
+    expect(colourNames([[196, 196, 196], [208, 208, 208]])).toEqual(['Light grey', 'Pale grey'])
+    expect(colourNames([[61, 61, 63], [52, 52, 54]])).toEqual(['Charcoal', 'Dark charcoal'])
+    expect(colourNames([[30, 40, 70], [240, 240, 235]])).toEqual(['Navy', 'Off-white'])
+    const many = colourNames([[196, 196, 196], [215, 215, 215], [225, 225, 225]])
+    expect(new Set(many).size).toBe(3)
   })
 
   it('finds the main colours with their share', () => {
@@ -235,6 +243,8 @@ describe('button and pocket checks', () => {
     expect(ids(trimChecks(trims({ buttonColour: '#f2f0ea' }), plain, white))['button-contrast']).toBe('warn')
     expect(ids(trimChecks(trims({}), plain, white))['button-contrast']).toBe('ok')
     expect(ids(trimChecks(trims({}), plain, null))['button-contrast']).toBe('warn')
+    const preview = trimChecks(trims({ buttonColour: null }), plain, white).find(c => c.id === 'button-contrast')!
+    expect(preview.detail).toContain('preview colour')
   })
 
   it('warns only about a chosen thread close to the button', () => {
