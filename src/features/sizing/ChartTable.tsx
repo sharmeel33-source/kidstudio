@@ -114,9 +114,6 @@ export default function ChartTable(props: Props) {
                 />
               </th>
             ))}
-            <th className="border-b border-border px-2 py-2 text-xs font-semibold uppercase tracking-widest text-text-muted">
-              Grading
-            </th>
           </tr>
         </thead>
         <tbody>
@@ -150,9 +147,6 @@ export default function ChartTable(props: Props) {
                   />
                 </td>
               ))}
-              <td className="border-b border-border px-2 py-1 text-center">
-                <GradeButton active={!!chart.grading[point.id]} label={point.label} onClick={() => onGrade(point.id)} />
-              </td>
             </tr>
           ))}
         </tbody>
