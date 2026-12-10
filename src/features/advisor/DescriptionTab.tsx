@@ -12,6 +12,7 @@ import { useProfile } from '@/features/settings/profile'
 import type { FabricWithUrl } from '@/types/database'
 import { askAdvisor, hasAiConsent } from './ai'
 import AiConsentDialog from './AiConsentDialog'
+import PatternWordsField from './PatternWordsField'
 import { colourName, colourNames, fromHex } from './colour'
 import {
   builtInDescription, builtInHashtags, checkedAnswer, descriptionAnswerSchema, descriptionFacts,
@@ -45,7 +46,8 @@ export default function DescriptionTab({ shirt, trims, fabric, placements, descr
   const [message, setMessage] = useState<string | null>(null)
   const [asking, setAsking] = useState(false)
 
-  async function write(useAi: boolean) {
+  /** fresh: skip the saved answer ("Write again") */
+  async function write(useAi: boolean, fresh = false) {
     setAsking(false)
     setMessage(null)
     setThinking(true)
@@ -69,7 +71,7 @@ export default function DescriptionTab({ shirt, trims, fabric, placements, descr
       const builtIn = { texts: builtInDescription(facts), hashtags: builtInHashtags(facts), fromAi: false }
       if (!useAi) { setSuggestion(builtIn); return }
 
-      const reply = await askAdvisor('description', facts, [], descriptionAnswerSchema)
+      const reply = await askAdvisor('description', facts, [], descriptionAnswerSchema, { fresh })
       if (!reply.ok) {
         setSuggestion(builtIn)
         setMessage(reply.message.replace('suggestions come from the built-in checks', 'words are the built-in description'))
@@ -78,7 +80,7 @@ export default function DescriptionTab({ shirt, trims, fabric, placements, descr
       const checked = checkedAnswer(reply.result, facts)
       setSuggestion({ texts: { simple: checked.simple, premium: checked.premium }, hashtags: checked.hashtags, fromAi: true })
       if (checked.fallback.length) {
-        setMessage('Some of the AI’s words made claims the design does not support, so they were replaced with the built-in description.')
+        setMessage('Part of the AI’s answer made unsupported claims, read like a list, or left out your brand, so the built-in description is shown for that tone.')
       }
     } finally {
       setThinking(false)
@@ -107,6 +109,8 @@ export default function DescriptionTab({ shirt, trims, fabric, placements, descr
         <Link to="/settings" className="text-accent underline">{brandName ? 'Change' : 'Add one'}</Link>
       </p>
 
+      {fabric && <PatternWordsField key={fabric.id} fabric={fabric} />}
+
       <div className="flex flex-wrap items-center gap-2">
         {TONES.map(t => (
           <Pill key={t} active={t === shownTone} onClick={() => setShownTone(t)}>{TONE_LABELS[t]}</Pill>
@@ -125,7 +129,7 @@ export default function DescriptionTab({ shirt, trims, fabric, placements, descr
       <Button
         type="button"
         disabled={thinking || profileLoading}
-        onClick={() => (hasAiConsent() ? write(true) : setAsking(true))}
+        onClick={() => (hasAiConsent() ? write(true, !!suggestion?.fromAi) : setAsking(true))}
       >
         <Sparkles size={16} />
         {thinking ? 'Writing…' : suggestion ? 'Write again' : 'Write a description'}

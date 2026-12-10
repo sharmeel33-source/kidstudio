@@ -4,6 +4,7 @@ import { Pencil } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import FabricAdvisor from '@/features/advisor/FabricAdvisor'
+import PatternWordsField from '@/features/advisor/PatternWordsField'
 import { supabase } from '@/lib/supabase'
 import type { FabricWithUrl } from '@/types/database'
 import { DETAIL_FIELDS } from './schema'
@@ -47,6 +48,8 @@ export default function FabricDetailsDialog({ fabric, fabrics, onOpenFabric, onD
           <img src={fabric.imageUrl} alt={fabric.name} className="max-h-56 self-center rounded-xl" />
         )}
         <p className="text-sm" style={muted}>{describeScale(fabric)}</p>
+
+        <PatternWordsField fabric={fabric} />
 
         {filled.length > 0 && (
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm" style={{ fontFamily: 'var(--font-sans)' }}>

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { DEFAULT_TRIMS } from '@/features/garments/boys-shirt/trims'
 import { allowedWords, cleanHashtags, cleanPattern, supported, withoutClaims } from './claims'
 import {
-  builtInDescription, builtInHashtags, checkedAnswer, colourFamilies, descriptionFacts, lookOf, OPENINGS, withHashtags,
+  builtInDescription, builtInHashtags, checkedAnswer, colourFamilies, descriptionFacts, isListy, lookOf, OPENINGS, withHashtags, writingProblem,
 } from './description'
 
 const none = new Set<string>()
@@ -85,11 +85,15 @@ describe('description facts and built-in text', () => {
   it('writes an opening line, then the details woven in', () => {
     const { simple, premium } = builtInDescription(facts())
     expect(simple.split('. ')[0]).not.toMatch(/shirt in|sleeve|collar/)
-    expect(simple).toContain('This Little Loom boys’ shirt comes in small navy-and-white gingham check, with half sleeves, a mandarin collar, one chest pocket with a flap and button and navy pearl buttons.')
-    expect(simple).toMatch(/An embroidered Little Loom logo on the left chest completes the look\.$/)
-    expect(premium).toContain('Cut in small navy-and-white gingham check, this Little Loom boys’ shirt pairs a mandarin collar with half sleeves and one chest pocket with a flap and button, fastened with navy pearl buttons.')
-    expect(premium).toMatch(/adds a signature finish\.$/)
+    expect(simple).toContain('This Little Loom boys’ shirt comes in small navy-and-white gingham check, with half sleeves and a mandarin collar. It’s finished with one chest pocket with a flap and button, navy pearl buttons and an embroidered logo on the left chest.')
+    expect(premium).toContain('Cut in small navy-and-white gingham check, this Little Loom boys’ shirt pairs a mandarin collar with half sleeves. Refined details include')
     expect(builtInDescription(facts())).toEqual({ simple, premium }) // always the same for one design
+  })
+
+  it('names the brand in the text itself, not only in hashtags', () => {
+    const { simple, premium } = builtInDescription(facts())
+    expect(simple).toContain('Little Loom')
+    expect(premium).toContain('Little Loom')
   })
 
   it('describes the cloth with at most two colour words', () => {
@@ -123,6 +127,40 @@ describe('description facts and built-in text', () => {
     expect(checked.simple).toBe(builtInDescription(facts()).simple)
     expect(checked.premium).toBe('A refined gingham shirt from Little Loom.')
     expect(checked.hashtags).toEqual(['#ginghamshirt'])
+  })
+
+  it('replaces an AI text that leaves out the brand', () => {
+    const checked = checkedAnswer({ simple: 'A smart gingham shirt.', premium: 'A Little Loom shirt.', hashtags: [] }, facts())
+    expect(checked.fallback).toEqual(['simple'])
+    expect(writingProblem('A smart gingham shirt.', 'Little Loom')).toBe('brand')
+    expect(writingProblem('A smart gingham shirt.', null)).toBeNull()
+  })
+
+  it('never writes one sentence listing four or more features with commas', () => {
+    const spec = 'Discover timeless style with this exquisite piece. It showcases a black and beige abstract line print, a regular collar, long sleeves, one chest pocket, matte charcoal buttons, and a custom embroidered logo.'
+    expect(isListy('It has a print, a regular collar, long sleeves and one chest pocket.')).toBe(true)
+    expect(isListy('Cut in beige check, this shirt pairs a mandarin collar with half sleeves.')).toBe(false)
+    expect(isListy('With half sleeves, a mandarin collar and navy buttons.')).toBe(false)
+    expect(writingProblem(spec, null)).toBe('list')
+
+    // the AI's spec list is replaced, in both tones
+    const checked = checkedAnswer({ simple: spec, premium: spec, hashtags: [] }, facts({ brand: null }))
+    expect(checked.fallback).toEqual(['simple', 'premium'])
+
+    // and no built-in text ever lists, whatever the design has
+    for (const brand of [null, 'Little Loom']) {
+      for (const pockets of [0, 1, 2] as const) {
+        for (const buttonColour of [null, 'Navy']) {
+          for (const placements of [[], [{ method: 'embroidery' as const, position: 'left_chest' as const }]]) {
+            const f = facts({ brand, buttonColour, placements, trims: { ...DEFAULT_TRIMS, pockets, pocketStyle: 'flap', flapButton: true } })
+            for (const text of Object.values(builtInDescription(f))) {
+              expect(text.split(/(?<=[.!?])\s+/).filter(isListy), text).toEqual([])
+              expect(writingProblem(text, f.brand), text).toBeNull()
+            }
+          }
+        }
+      }
+    }
   })
 
   it('adds hashtags only when switched on', () => {
