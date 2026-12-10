@@ -157,13 +157,15 @@ Update the checkboxes in this file when a phase is complete.
 
 ## 9. Current state (December 2026)
 
-Phases 0-4 are done. Phase 5 is done except the skipped chat. Stage 1 (buttons and pockets) is DONE and
+Phases 0-4 are done. Phase 5 is done except the skipped chat. Phase 6 is in progress (6a-6c done). Stage 1 (buttons and pockets) is DONE and
 tested by me (9 Dec 2026). Stage 2 Features 1-3 are DONE and tested by me (9 Dec 2026).
 STAGE 2 IS COMPLETE (Features 1-5 tested by me, 10 Dec 2026; chat skipped for now).
 NOW: Phase 6 (size chart engine), built in steps, each tested by me, then committed and
-pushed: 6a SQL + pure logic (DONE) → 6b chart page (DONE, tested 10 Dec 2026) →
-6c status/versions/compare (BUILT 10 Dec 2026, awaiting my test) → 6d design link + "Ready for factory?" + standards beside the
-chart → 6e AI chart photo reader. See "Size charts" below. Checks: `npm run build` and `npm test`. Don't start the dev
+pushed. DONE and tested (10 Dec 2026): 6a SQL + pure logic, 6b chart page (`/sizes`),
+6c draft → proposed → approved, ticking warnings as seen, version history and compare.
+NEXT: 6d linking a design to an approved chart + "Ready for factory?" checks (size chart
+and pocket ❌ clear from the linked approved chart) + placement standards next to the
+chart; then 6e AI chart photo reader (redeploy needed). See "Size charts" below. Checks: `npm run build` and `npm test`. Don't start the dev
 server. Commit and push after each feature.
 
 ### Done in Stage 1
