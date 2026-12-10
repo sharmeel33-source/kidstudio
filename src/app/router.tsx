@@ -11,6 +11,8 @@ import TechPackPage from '@/features/techpack/TechPackPage'
 import WelcomePage from '@/features/dashboard/WelcomePage'
 import AboutPage from '@/features/about/AboutPage'
 import SettingsPage from '@/features/settings/SettingsPage'
+import SizeChartsPage from '@/features/sizing/SizeChartsPage'
+import SizeChartPage from '@/features/sizing/SizeChartPage'
 
 export const router = createBrowserRouter([
   { path: '/welcome', element: <WelcomePage /> },
@@ -31,6 +33,8 @@ export const router = createBrowserRouter([
         // the 3D viewer is large, so it is only downloaded when this page opens
         lazy: async () => ({ Component: (await import('@/features/designs/StudioPage')).default }),
       },
+      { path: '/sizes',     element: <SizeChartsPage /> },
+      { path: '/sizes/:chartId', element: <SizeChartPage /> },
       { path: '/standards', element: <StandardsPage /> },
       { path: '/techpack',  element: <TechPackPage /> },
       { path: '/about',     element: <AboutPage /> },

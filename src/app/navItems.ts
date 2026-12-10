@@ -4,6 +4,7 @@ import {
   Image,
   Shirt,
   FileText,
+  Ruler,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
@@ -18,5 +19,6 @@ export const navItems: NavItem[] = [
   { label: 'Fabrics',   path: '/fabrics', icon: Layers },
   { label: 'Logos',     path: '/logos', icon: Image },
   { label: 'Designs',   path: '/designs', icon: Shirt },
+  { label: 'Sizes',     path: '/sizes', icon: Ruler },
   { label: 'Tech Pack', path: '/techpack', icon: FileText },
 ]

@@ -161,7 +161,8 @@ Phases 0-4 are done. Phase 5 is done except the skipped chat. Stage 1 (buttons a
 tested by me (9 Dec 2026). Stage 2 Features 1-3 are DONE and tested by me (9 Dec 2026).
 STAGE 2 IS COMPLETE (Features 1-5 tested by me, 10 Dec 2026; chat skipped for now).
 NOW: Phase 6 (size chart engine), built in steps, each tested by me, then committed and
-pushed: 6a SQL + pure logic (BUILT 10 Dec 2026, awaiting SQL run) → 6b chart page →
+pushed: 6a SQL + pure logic (DONE, SQL run 10 Dec 2026) → 6b chart page (BUILT 10 Dec
+2026, awaiting my test: `/sizes`, `SizeChartPage.tsx`, edits in `edit.ts`) →
 6c status/versions/compare → 6d design link + "Ready for factory?" + standards beside the
 chart → 6e AI chart photo reader. See "Size charts" below. Checks: `npm run build` and `npm test`. Don't start the dev
 server. Commit and push after each feature.
