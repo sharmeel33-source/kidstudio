@@ -11,8 +11,9 @@ import type { Fabric } from '@/types/database'
 import { colourName, fromHex, toHex, type ColourShare } from './colour'
 import { mainColours, matchingColours } from './palette'
 import {
-  contrastCheck, fabricChecks, fitChecks, isBusy, methodChecks, standardCheck, verdict,
+  contrastCheck, fabricChecks, fitChecks, isBusy, methodChecks, standardCheck, trimChecks, verdict,
 } from './rules'
+import { DEFAULT_TRIMS, type Trims } from '@/features/garments/boys-shirt/trims'
 
 const share = (hex: string, amount = 1): ColourShare => ({ rgb: fromHex(hex), share: amount })
 
@@ -208,5 +209,47 @@ describe('logo options', () => {
   it('offers nothing that runs off the cloth', () => {
     const off = { ...input.geometry, fit: () => ({ offPanel: true, crossesPlacket: false, crossesYokeSeam: false }) }
     expect(buildOptions({ ...input, geometry: off })).toEqual([])
+  })
+})
+
+describe('button and pocket checks', () => {
+  const plain = { is_plain: true } as Fabric
+  const striped = { is_plain: false } as Fabric
+  const white = [share('#f4f2ec')]
+  const trims = (changes: Partial<Trims>): Trims => ({ ...DEFAULT_TRIMS, buttonColour: '#1f2a44', ...changes })
+  const ids = (checks: ReturnType<typeof trimChecks>) => Object.fromEntries(checks.map(c => [c.id, c.level]))
+
+  it('always asks to confirm the button count, never counting it', () => {
+    expect(ids(trimChecks(trims({}), plain, white))['button-count']).toBe('warn')
+  })
+
+  it('asks for a button colour, mentioning flap buttons', () => {
+    const checks = trimChecks(trims({ buttonColour: null, pockets: 2, pocketStyle: 'flap', flapButton: true }), plain, white)
+    const check = checks.find(c => c.id === 'button-colour')!
+    expect(check.level).toBe('warn')
+    expect(check.detail).toContain('flap buttons')
+    expect(trimChecks(trims({}), plain, white).some(c => c.id === 'button-colour')).toBe(false)
+  })
+
+  it('warns when buttons blend into the fabric', () => {
+    expect(ids(trimChecks(trims({ buttonColour: '#f2f0ea' }), plain, white))['button-contrast']).toBe('warn')
+    expect(ids(trimChecks(trims({}), plain, white))['button-contrast']).toBe('ok')
+    expect(ids(trimChecks(trims({}), plain, null))['button-contrast']).toBe('warn')
+  })
+
+  it('warns only about a chosen thread close to the button', () => {
+    expect(ids(trimChecks(trims({ buttonThread: '#202b45' }), plain, white))['button-thread']).toBe('warn')
+    expect(ids(trimChecks(trims({ buttonThread: '#ffffff' }), plain, white))['button-thread']).toBeUndefined()
+    expect(ids(trimChecks(trims({}), plain, white))['button-thread']).toBeUndefined()
+  })
+
+  it('keeps pocket size open and flags patterned pockets', () => {
+    const none = ids(trimChecks(trims({}), striped, white))
+    expect(none['pocket-size']).toBeUndefined()
+    expect(none['pocket-pattern']).toBeUndefined()
+    const one = ids(trimChecks(trims({ pockets: 1 }), striped, white))
+    expect(one['pocket-size']).toBe('fail')
+    expect(one['pocket-pattern']).toBe('warn')
+    expect(ids(trimChecks(trims({ pockets: 1 }), plain, white))['pocket-pattern']).toBeUndefined()
   })
 })

@@ -10,8 +10,9 @@ import type { Method } from '@/features/designs/placement/schema'
 import { METHOD_LABELS } from '@/features/designs/placement/schema'
 import { MIN_STITCH_MM } from '@/features/logos/effects/analyse'
 import type { Standard } from '@/features/logos/standards/schema'
+import { MODEL_BUTTON_HEX, type Trims } from '@/features/garments/boys-shirt/trims'
 import type { Fabric } from '@/types/database'
-import { difference, type ColourShare } from './colour'
+import { difference, fromHex, type ColourShare } from './colour'
 
 export type Level = 'ok' | 'warn' | 'fail'
 
@@ -226,6 +227,63 @@ export function fabricChecks(fabric: Fabric | null): Check[] {
       ? { id: 'details', level: 'warn', title: 'Fabric details are missing', detail: `Not filled in: ${missing.join(', ')}.` }
       : { id: 'details', level: 'ok', title: 'Fabric details are filled in' },
   ]
+}
+
+/**
+ * Buttons and pockets. Pocket sizes are preview settings and button counts are
+ * never taken from the 3D model, so both stay open until the business enters them.
+ *
+ * @param fabricColours the fabric's main colours, or null while unknown
+ */
+export function trimChecks(trims: Trims, fabric: Fabric | null, fabricColours: ColourShare[] | null): Check[] {
+  const checks: Check[] = []
+  const flapButtons = trims.pockets > 0 && trims.pocketStyle === 'flap' && trims.flapButton
+
+  if (!trims.buttonColour) {
+    checks.push({
+      id: 'button-colour', level: 'warn', title: 'Button colour not chosen',
+      detail: `The shirt still shows the 3D model’s preview colour${flapButtons ? ', on the flap buttons too' : ''}. Choose a colour in the Shirt tab’s Buttons section.`,
+    })
+  }
+
+  const button = fromHex(trims.buttonColour ?? MODEL_BUTTON_HEX)
+  if (!fabricColours) {
+    checks.push({ id: 'button-contrast', level: 'warn', title: 'Button contrast could not be checked yet' })
+  } else if (hiddenShare([{ rgb: button, share: 1 }], fabricColours) > 0.5) {
+    checks.push({
+      id: 'button-contrast', level: 'warn', title: 'Buttons blend into the fabric',
+      detail: 'Fine if you want tone-on-tone buttons. Otherwise choose a colour that stands out.',
+    })
+  } else {
+    checks.push({ id: 'button-contrast', level: 'ok', title: 'Buttons stand out from the fabric' })
+  }
+
+  // the automatic thread is always picked to show against the button
+  if (trims.buttonThread && difference(fromHex(trims.buttonThread), button) < TOO_CLOSE) {
+    checks.push({
+      id: 'button-thread', level: 'warn', title: 'Button stitches are hard to see',
+      detail: 'The thread is very close to the button colour. Fine if you want them hidden.',
+    })
+  }
+
+  checks.push({
+    id: 'button-count', level: 'warn', title: 'Button count to be confirmed',
+    detail: 'Agree the number of buttons with your factory. The app never counts them from the 3D model.',
+  })
+
+  if (trims.pockets) {
+    if (fabric && !fabric.is_plain) {
+      checks.push({
+        id: 'pocket-pattern', level: 'warn', title: 'Pocket on a patterned fabric',
+        detail: 'Agree with your factory whether the pocket matches the front’s pattern. Matching uses more fabric. The preview shows it matched.',
+      })
+    }
+    checks.push({
+      id: 'pocket-size', level: 'fail', title: 'Pocket size and position not set',
+      detail: 'The studio’s pocket sizes are preview only — not a factory spec. This clears once your real pocket measurements are entered; a place for them comes with the placement standards and size chart update.',
+    })
+  }
+  return checks
 }
 
 export function verdict(checks: Check[]): { level: Level; title: string } {

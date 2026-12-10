@@ -12,18 +12,20 @@ import { getEffectMaps } from '@/features/logos/effects/maps'
 import type { LogoArtState } from '@/features/logos/logoArt'
 import { sizeLabels, type Standard } from '@/features/logos/standards/schema'
 import { useStandards } from '@/features/logos/standards/useStandards'
+import type { Trims } from '@/features/garments/boys-shirt/trims'
 import type { FabricWithUrl, LogoWithUrl } from '@/types/database'
 import ColourPalette from './ColourPalette'
 import { fromHex } from './colour'
 import { logoColours, useFabricColours, type FabricColours } from './pictures'
 import {
-  contrastCheck, fabricChecks, fitChecks, isBusy, methodChecks, standardCheck, verdict, type Check,
+  contrastCheck, fabricChecks, fitChecks, isBusy, methodChecks, standardCheck, trimChecks, verdict, type Check,
 } from './rules'
 
 interface Props {
   designName: string
   fabric: FabricWithUrl | null
   placements: Placement[]
+  trims: Trims
   logos: LogoWithUrl[]
   /** the logo as it will be made, with any colour changes */
   artOf: (placement: Placement) => LogoArtState | undefined
@@ -98,7 +100,7 @@ const ICONS = {
 }
 
 export default function AdviceTab(props: Props) {
-  const { designName, fabric, placements, logos, onWidth } = props
+  const { designName, fabric, placements, trims, logos, onWidth } = props
   const { standards, loading, error } = useStandards()
   const [chosenSize, setChosenSize] = useState<string | null>(null)
   const fabricColours = useFabricColours(fabric?.storage_path ?? null, fabric?.imageUrl ?? null)
@@ -123,6 +125,11 @@ export default function AdviceTab(props: Props) {
           detail: 'Garment measurements arrive in a later update, so no design can be sent to a factory yet.',
         },
       ],
+    },
+    {
+      key: 'trims',
+      title: 'Buttons and pockets',
+      checks: trimChecks(trims, fabric, Array.isArray(fabricColours) ? fabricColours : null),
     },
     ...(loading ? [] : placements.map(p => ({
       key: p.id,
