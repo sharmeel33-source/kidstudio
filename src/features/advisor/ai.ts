@@ -25,10 +25,12 @@ export async function askAdvisor<T>(
   facts: object,
   images: AiImage[],
   result: z.ZodType<T>,
+  /** fresh: skip the saved answer and ask the AI again (still counts towards the daily limit) */
+  options: { fresh?: boolean } = {},
 ): Promise<AiReply<T>> {
   const fail = (code = 'failed') => ({ ok: false as const, code, message: AI_MESSAGES[code] ?? AI_MESSAGES.failed })
   try {
-    const { data, error } = await supabase.functions.invoke('ai-advisor', { body: { kind, facts, images } })
+    const { data, error } = await supabase.functions.invoke('ai-advisor', { body: { kind, facts, images, ...(options.fresh && { fresh: true }) } })
     if (error) {
       const status = (error as { context?: { status?: number } }).context?.status
       return fail(status === 404 ? 'not_set_up' : status === 401 ? 'signed_out' : 'failed')

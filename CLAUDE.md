@@ -207,7 +207,13 @@ DONE and tested (9 Dec 2026). No SQL was needed for any of them.
      sentence/hashtag with numbers, sizes, ages, prices, measurements, certifications,
      origin, fibres or fabric qualities, unless the word is in the facts (brand,
      composition, GSM, pattern words).
+   - Writing checks (`writingProblem()`, copy in the function): no sentence may list 4+
+     details with commas, and a set brand must be named in the text itself. A failing
+     tone gets the built-in text. "Write again" sends `fresh: true` (skips the saved
+     answer, still counts towards the limit).
    - Pattern words: `fabrics.pattern_description`, a few words on how the pattern looks.
+     "Refresh with AI" and "Edit" (`PatternWordsField.tsx`) on the fabric pop-up and the
+     Describe tab; typed words must pass `cleanPattern()` (look only, no claims).
      The fabric advisor now returns it (`kind: 'fabric'` v3); otherwise `kind: 'pattern'`
      asks once from a 256 px thumbnail (`patternWords.ts`). Reset when the fabric picture
      changes. Plain fabrics are described by colour.
@@ -296,7 +302,8 @@ DONE and tested (9 Dec 2026). No SQL was needed for any of them.
   flash) → Cloudflare qwen3.8-27b (then llama-4-scout if qwen fails) → the app's built-in
   checks. 503/429 switches at once; 20 s per model, about 47 s in all.
 - Daily AI limit: 40 per user, 100 in total (optional secrets `AI_DAILY_LIMIT`,
-  `AI_TOTAL_DAILY_LIMIT`). Answers are cached in `ai_cache`.
+  `AI_TOTAL_DAILY_LIMIT`). Answers are cached in `ai_cache`; the cache key includes the
+  kind's version AND its whole prompt text, so any prompt change starts afresh.
 - Other optional secrets: `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, `CLOUDFLARE_MODEL`.
 - The Cloudflare backup is proven (8 Dec 2026). Keep the `AI_BACKUP_ONLY` test switch in
   the function for checking it later: off unless the owner sets that secret to `yes`,

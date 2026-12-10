@@ -124,42 +124,62 @@ export const OPENINGS: Record<Tone, readonly string[]> = {
   premium: ['Quiet elegance, in miniature.', 'Effortless polish, made small.', 'A modern classic, made for him.'],
 }
 
-function logoLine(facts: DescriptionFacts, premium: boolean): string | null {
+/** "an embroidered logo on the left chest", "a woven logo patch on the back yoke". */
+function logoPhrase(facts: DescriptionFacts): string | null {
   const logo = facts.logos.find(l => l.position !== 'custom') ?? facts.logos[0]
   if (!logo) return null
-  const who = facts.brand ? `${facts.brand} logo` : 'logo'
   const where = logo.position === 'custom' ? '' : ` on the ${logo.position}`
-  const thing = logo.method === 'woven patch' ? `woven ${who} patch` : `${logo.method ? `${logo.method} ` : ''}${who}`
-  const article = /^[aeiou]/i.test(thing) ? 'An' : 'A'
-  return premium
-    ? `${article} ${thing}${where} adds a signature finish.`
-    : `${article} ${thing}${where} completes the look.`
+  const thing = logo.method === 'woven patch' ? 'woven logo patch' : `${logo.method ? `${logo.method} ` : ''}logo`
+  return `${/^[aeiou]/i.test(thing) ? 'an' : 'a'} ${thing}${where}`
 }
 
-/** The built-in descriptions: an opening line, then the details woven in. */
+/**
+ * The built-in descriptions: an opening line, then the details woven into short
+ * sentences with no more than three details each.
+ */
 export function builtInDescription(facts: DescriptionFacts): Record<Tone, string> {
   const look = facts.fabric?.look ?? null
   const shirt = `${facts.brand ? `${facts.brand} ` : ''}${facts.garment}`
-  const pockets = facts.pockets === 'no pockets' ? null : facts.pockets
-  const buttons = facts.buttons && `${facts.buttons.colour} ${facts.buttons.finish} buttons`
+  const logo = logoPhrase(facts)
+  const details = and([
+    ...(facts.pockets === 'no pockets' ? [] : [facts.pockets]),
+    ...(facts.buttons ? [`${facts.buttons.colour} ${facts.buttons.finish} buttons`] : []),
+    ...(logo ? [logo] : []),
+  ])
   const seed = JSON.stringify(facts)
 
   const simple = [
     pick(OPENINGS.simple, seed),
-    `This ${shirt}${look ? ` comes in ${look}` : ''}, with ${and([
-      facts.sleeves, `a ${facts.collar}`, ...(pockets ? [pockets] : []), ...(buttons ? [buttons] : []),
-    ])}.`,
-    logoLine(facts, false),
+    `This ${shirt}${look ? ` comes in ${look},` : ' comes'} with ${facts.sleeves} and a ${facts.collar}.`,
+    details && `It’s finished with ${details}.`,
   ]
   const premium = [
     pick(OPENINGS.premium, seed),
-    `${look ? `Cut in ${look}, this` : 'This'} ${shirt} pairs a ${facts.collar} with ${facts.sleeves}${
-      pockets ? ` and ${pockets}` : ''}${buttons ? `, fastened with ${buttons}` : ''}.`,
-    logoLine(facts, true),
+    `${look ? `Cut in ${look}, this` : 'This'} ${shirt} pairs a ${facts.collar} with ${facts.sleeves}.`,
+    details && `Refined details include ${details}.`,
   ]
   const allowed = allowedWords(facts)
-  const tidy = (lines: (string | null)[]) => withoutClaims(lines.filter(Boolean).join(' '), allowed)
+  const tidy = (lines: (string | null | '')[]) => withoutClaims(lines.filter(Boolean).join(' '), allowed)
   return { simple: tidy(simple), premium: tidy(premium) }
+}
+
+/**
+ * True if a sentence reads like a spec list: four or more details strung
+ * together with commas ("a print, a collar, long sleeves, a pocket and…").
+ * KEEP IN STEP with the copy in supabase/functions/ai-advisor/index.ts.
+ */
+export function isListy(sentence: string): boolean {
+  const parts = sentence.split(',')
+  const items = parts.length + (parts.length > 1 && /\band\b/.test(parts[parts.length - 1]) ? 1 : 0)
+  return items >= 4
+}
+
+/** Why a written description cannot be used as it is, or null if it reads well. */
+export function writingProblem(text: string, brand: string | null): 'empty' | 'list' | 'brand' | null {
+  if (!text.trim()) return 'empty'
+  if (text.split(/(?<=[.!?])\s+/).some(isListy)) return 'list'
+  if (brand && !text.toLowerCase().includes(brand.toLowerCase())) return 'brand'
+  return null
 }
 
 /** Hashtags from the facts alone. */
@@ -196,7 +216,7 @@ export function checkedAnswer(answer: DescriptionAnswer, facts: DescriptionFacts
   const fallback: Tone[] = []
   const tone = (t: Tone) => {
     const kept = withoutClaims(answer[t], allowed).slice(0, 600)
-    if (kept) return kept
+    if (!writingProblem(kept, facts.brand)) return kept
     fallback.push(t)
     return builtIn[t]
   }
