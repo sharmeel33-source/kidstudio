@@ -137,6 +137,10 @@ so new garments can be added without touching existing ones.
       Stage 2 AI features done (section 9); only the "Ask KIDSTUDIO" chat is left (skipped for now)
 - [ ] Phase 6 — Size chart engine (9 sizes, grading, validation, versions, cm/inch, compare)
 - [ ] Phase 7 — Technical drawings, BOM, colorways, tech pack PDF, sharing
+- [ ] Marketing kit — product photos rendered from our exact 3D shirt (studio, flat-lay,
+      logo and button close-ups; square and story sizes), a "Share to Instagram" button
+      (phone share sheet, caption copied). Later: optional AI background scenes (always
+      labelled as AI) and direct Instagram posting via Meta's API
 - [ ] Phase 8 — Design library + statuses, polish, testing with the real user
 
 Update the checkboxes in this file when a phase is complete.
@@ -211,7 +215,7 @@ DONE and tested (9 Dec 2026). No SQL was needed for any of them.
      details with commas, a set brand must be named in the text itself, and buttons are
      always plural (a flap's own button is fine). A failing tone gets the built-in text,
      and the app says which tone and why. Hashtags: at most 20 letters, no counts
-     (#onechestpocket). "Write again" sends `fresh: true` (skips the saved
+     (#onechestpocket); the brand hashtag (spaces removed) always comes first, any length. "Write again" sends `fresh: true` (skips the saved
      answer, still counts towards the limit).
    - Pattern words: `fabrics.pattern_description`, a few words on how the pattern looks.
      "Refresh with AI" and "Edit" (`PatternWordsField.tsx`) on the fabric pop-up and the

@@ -217,11 +217,25 @@ export const MAX_HASHTAG = 20
 export const naturalHashtags = (tags: string[]) =>
   tags.filter(tag => tag.length - 1 <= MAX_HASHTAG && !/^#(?:one|two|three|four|single|double|pair)/.test(tag))
 
+/**
+ * The brand's own hashtag, whatever its length: letters and numbers only
+ * ("Little Loom & Co." → #littleloomco). Null with no brand.
+ */
+export function brandHashtag(brand: string | null): string | null {
+  const word = brand?.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '') ?? ''
+  return word ? `#${word}` : null
+}
+
+/** The brand's hashtag first, then the others, each once. */
+const withBrandTag = (tags: string[], brand: string | null) => {
+  const own = brandHashtag(brand)
+  return own ? [own, ...tags.filter(tag => tag !== own)] : tags
+}
+
 /** Hashtags from the facts alone. */
 export function builtInHashtags(facts: DescriptionFacts): string[] {
   const words = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, '')
   const tags = ['boysshirt', 'boyswear', 'kidswear', 'kidsfashion']
-  if (facts.brand && words(facts.brand)) tags.unshift(words(facts.brand))
   const pattern = facts.fabric?.look?.toLowerCase() ?? ''
   const kinds: [string, string][] = [
     ['gingham', 'gingham'], ['check', 'checkshirt'], ['stripe', 'stripedshirt'], ['plaid', 'plaidshirt'],
@@ -234,7 +248,7 @@ export function builtInHashtags(facts: DescriptionFacts): string[] {
   const method = facts.logos.find(l => l.method)?.method
   const methodTag = Object.values(METHOD_WORDS).find(m => m.made === method)?.tag
   if (methodTag) tags.push(methodTag)
-  return naturalHashtags(cleanHashtags(tags, allowedWords(facts)))
+  return withBrandTag(naturalHashtags(cleanHashtags(tags, allowedWords(facts))), facts.brand)
 }
 
 export const descriptionAnswerSchema = z.object({
@@ -269,11 +283,11 @@ export function checkedAnswer(
     fallback.push({ tone: t, problem })
     return builtIn[t]
   }
-  const hashtags = naturalHashtags(cleanHashtags(answer.hashtags, allowed))
+  const hashtags = withBrandTag(naturalHashtags(cleanHashtags(answer.hashtags, allowed)), facts.brand)
   return {
     simple: tone('simple'),
     premium: tone('premium'),
-    hashtags: hashtags.length ? hashtags : builtInHashtags(facts),
+    hashtags: hashtags.some(tag => tag !== brandHashtag(facts.brand)) ? hashtags : builtInHashtags(facts),
     fallback,
   }
 }
