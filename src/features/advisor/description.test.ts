@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { DEFAULT_TRIMS } from '@/features/garments/boys-shirt/trims'
 import { allowedWords, cleanHashtags, cleanPattern, supported, withoutClaims } from './claims'
 import {
-  builtInDescription, builtInHashtags, checkedAnswer, colourFamilies, descriptionFacts, isListy, lookOf, OPENINGS, withHashtags, writingProblem,
+  builtInDescription, builtInHashtags, checkedAnswer, colourFamilies, descriptionFacts, fallbackMessage, isListy, lookOf, naturalHashtags, OPENINGS, singleButton,
+  withHashtags, writingProblem,
 } from './description'
 
 const none = new Set<string>()
@@ -113,7 +114,7 @@ describe('description facts and built-in text', () => {
 
   it('makes hashtags from the facts', () => {
     expect(builtInHashtags(facts())).toEqual([
-      '#littleloom', '#boysshirt', '#boyswear', '#kidswear', '#kidsfashion', '#ginghamshirt', '#navyshirt', '#embroidered',
+      '#littleloom', '#boysshirt', '#boyswear', '#kidswear', '#kidsfashion', '#gingham', '#navyshirt', '#embroidered',
     ])
   })
 
@@ -123,7 +124,7 @@ describe('description facts and built-in text', () => {
       premium: 'A refined gingham shirt from Little Loom. Breathable all day.',
       hashtags: ['#organic', '#ginghamshirt'],
     }, facts())
-    expect(checked.fallback).toEqual(['simple'])
+    expect(checked.fallback).toEqual([{ tone: 'simple', problem: 'claims' }])
     expect(checked.simple).toBe(builtInDescription(facts()).simple)
     expect(checked.premium).toBe('A refined gingham shirt from Little Loom.')
     expect(checked.hashtags).toEqual(['#ginghamshirt'])
@@ -131,7 +132,7 @@ describe('description facts and built-in text', () => {
 
   it('replaces an AI text that leaves out the brand', () => {
     const checked = checkedAnswer({ simple: 'A smart gingham shirt.', premium: 'A Little Loom shirt.', hashtags: [] }, facts())
-    expect(checked.fallback).toEqual(['simple'])
+    expect(checked.fallback).toEqual([{ tone: 'simple', problem: 'brand' }])
     expect(writingProblem('A smart gingham shirt.', 'Little Loom')).toBe('brand')
     expect(writingProblem('A smart gingham shirt.', null)).toBeNull()
   })
@@ -145,7 +146,7 @@ describe('description facts and built-in text', () => {
 
     // the AI's spec list is replaced, in both tones
     const checked = checkedAnswer({ simple: spec, premium: spec, hashtags: [] }, facts({ brand: null }))
-    expect(checked.fallback).toEqual(['simple', 'premium'])
+    expect(checked.fallback).toEqual([{ tone: 'simple', problem: 'list' }, { tone: 'premium', problem: 'list' }])
 
     // and no built-in text ever lists, whatever the design has
     for (const brand of [null, 'Little Loom']) {
@@ -161,6 +162,41 @@ describe('description facts and built-in text', () => {
         }
       }
     }
+  })
+
+  it('always speaks of the buttons in the plural', () => {
+    expect(singleButton('A button fastens the shirt.')).toBe(true)
+    expect(singleButton('Finished with a single charcoal button.')).toBe(true)
+    expect(singleButton('Matte charcoal buttons fasten the front.')).toBe(false)
+    expect(singleButton('One chest pocket with a flap and a button.')).toBe(false)
+    expect(singleButton('A neat button placket runs down the front.')).toBe(false)
+    expect(writingProblem('Meet his new shirt. A button fastens it.', null)).toBe('button')
+  })
+
+  it('keeps hashtags short and natural', () => {
+    expect(naturalHashtags(['#abstractprint', '#boysshirt', '#onechestpocket', '#beigeandgreyabstractlineprint', '#twopockets']))
+      .toEqual(['#abstractprint', '#boysshirt'])
+    const checked = checkedAnswer({
+      simple: 'Meet his new Little Loom shirt.', premium: 'A Little Loom classic.',
+      hashtags: ['#onechestpocket', '#smallnavyandwhiteginghamcheck', '#gingham', '#kidsfashion'],
+    }, facts())
+    expect(checked.hashtags).toEqual(['#gingham', '#kidsfashion'])
+    for (const tag of builtInHashtags(facts())) expect(tag.length - 1).toBeLessThanOrEqual(20)
+  })
+
+  it('says which tone was replaced, and why, in plain words', () => {
+    const checked = checkedAnswer({
+      simple: 'Meet his new Little Loom shirt.',
+      premium: 'Super soft and breathable.',
+      hashtags: [],
+    }, facts())
+    expect(fallbackMessage(checked.fallback)).toBe(
+      'The AI’s Premium text was replaced with the built-in one because every sentence made a claim your design details do not support.')
+    // the function blanked it and said why
+    const told = checkedAnswer({ simple: '', premium: 'A Little Loom shirt.', hashtags: [], problems: { simple: 'list' } }, facts())
+    expect(fallbackMessage(told.fallback)).toBe(
+      'The AI’s Simple text was replaced with the built-in one because it listed the features in one long sentence.')
+    expect(fallbackMessage([])).toBeNull()
   })
 
   it('adds hashtags only when switched on', () => {

@@ -208,8 +208,10 @@ DONE and tested (9 Dec 2026). No SQL was needed for any of them.
      origin, fibres or fabric qualities, unless the word is in the facts (brand,
      composition, GSM, pattern words).
    - Writing checks (`writingProblem()`, copy in the function): no sentence may list 4+
-     details with commas, and a set brand must be named in the text itself. A failing
-     tone gets the built-in text. "Write again" sends `fresh: true` (skips the saved
+     details with commas, a set brand must be named in the text itself, and buttons are
+     always plural (a flap's own button is fine). A failing tone gets the built-in text,
+     and the app says which tone and why. Hashtags: at most 20 letters, no counts
+     (#onechestpocket). "Write again" sends `fresh: true` (skips the saved
      answer, still counts towards the limit).
    - Pattern words: `fabrics.pattern_description`, a few words on how the pattern looks.
      "Refresh with AI" and "Edit" (`PatternWordsField.tsx`) on the fabric pop-up and the
