@@ -556,6 +556,7 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
                 designName={draft.name}
                 fabric={fabric}
                 placements={draft.placements}
+                trims={draft.trims}
                 logos={logos}
                 artOf={artOf}
                 frames={frames}

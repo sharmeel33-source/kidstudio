@@ -155,8 +155,8 @@ Update the checkboxes in this file when a phase is complete.
 
 Phases 0-4 are done. Phase 5 is part done. Stage 1 (buttons and pockets) is DONE and
 tested by me (9 Dec 2026). Stage 2 Features 1-3 are DONE and tested by me (9 Dec 2026).
-NEXT: Feature 4 (pocket and button checks in "Ready for factory?"), then Feature 5
-(product description). Checks: `npm run build` and `npm test`. Don't start the dev
+Feature 4 is BUILT (10 Dec 2026), awaiting my test.
+NEXT: Feature 5 (product description). Checks: `npm run build` and `npm test`. Don't start the dev
 server. Commit and push after each feature.
 
 ### Done in Stage 1
@@ -188,9 +188,12 @@ DONE and tested (9 Dec 2026). No SQL was needed for any of them.
    a guess.
 
 TO DO
-4. "Ready for factory?" (`src/features/advisor/AdviceTab.tsx`, rules in `rules.ts`;
-   it already works without AI): add checks for pockets and buttons. Don't duplicate
-   existing checks. Pocket size/position and button counts are not known: never invent.
+4. BUILT 10 Dec 2026, awaiting test: "Buttons and pockets" group in "Ready for factory?"
+   (`trimChecks()` in `rules.ts`, built in, no AI). Button colour not chosen, buttons
+   blending into the fabric, hand-picked thread close to the button, button count to be
+   confirmed (always warn), pocket on a non-plain fabric (pattern matching), and pocket
+   size/position not set (FAIL whenever there are pockets). Logo crossing a pocket was
+   already checked per logo. Topstitching blending in is not flagged (tone-on-tone is normal).
 5. Product description writer: a short, editable online-store / Instagram description
    for a design.
 
@@ -295,5 +298,8 @@ TO DO
   deploying online: CAPTCHA, per-user AI limits and an owner role. Sign-ups stay on.
   As part of it, re-check the AI privacy terms: Gemini's free tier was accepted on the
   basis that nobody uses the app from the EU/EEA, UK or Switzerland.
+- Real pocket measurements need a place to be entered (Phase 6 size chart or the
+  placement standards). The "Pocket size and position not set" fail clears only from
+  those real values, never from the studio's preview sliders.
 - Not yet known: my real size chart, logo placement standards, pocket size/position and
   button counts. Ask; never invent them.
