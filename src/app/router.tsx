@@ -10,6 +10,7 @@ import DesignsPage from '@/features/designs/DesignsPage'
 import TechPackPage from '@/features/techpack/TechPackPage'
 import WelcomePage from '@/features/dashboard/WelcomePage'
 import AboutPage from '@/features/about/AboutPage'
+import SettingsPage from '@/features/settings/SettingsPage'
 
 export const router = createBrowserRouter([
   { path: '/welcome', element: <WelcomePage /> },
@@ -33,6 +34,7 @@ export const router = createBrowserRouter([
       { path: '/standards', element: <StandardsPage /> },
       { path: '/techpack',  element: <TechPackPage /> },
       { path: '/about',     element: <AboutPage /> },
+      { path: '/settings',  element: <SettingsPage /> },
     ],
   },
   { path: '*', element: <Navigate to="/" replace /> },

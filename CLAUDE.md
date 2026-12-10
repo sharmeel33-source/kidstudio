@@ -155,8 +155,8 @@ Update the checkboxes in this file when a phase is complete.
 
 Phases 0-4 are done. Phase 5 is part done. Stage 1 (buttons and pockets) is DONE and
 tested by me (9 Dec 2026). Stage 2 Features 1-3 are DONE and tested by me (9 Dec 2026).
-Feature 4 is BUILT (10 Dec 2026), awaiting my test.
-NEXT: Feature 5 (product description). Checks: `npm run build` and `npm test`. Don't start the dev
+Feature 4 is DONE and tested by me (10 Dec 2026). Feature 5 is BUILT (10 Dec 2026),
+awaiting SQL (`supabase/stage2-description.sql`), function redeploy and my test. Checks: `npm run build` and `npm test`. Don't start the dev
 server. Commit and push after each feature.
 
 ### Done in Stage 1
@@ -187,15 +187,29 @@ DONE and tested (9 Dec 2026). No SQL was needed for any of them.
    only with "Replace", and a width with no printed unit gets "inch"/"cm" buttons, never
    a guess.
 
-TO DO
-4. BUILT 10 Dec 2026, awaiting test: "Buttons and pockets" group in "Ready for factory?"
+4. DONE and tested 10 Dec 2026: "Buttons and pockets" group in "Ready for factory?"
    (`trimChecks()` in `rules.ts`, built in, no AI). Button colour not chosen, buttons
    blending into the fabric, hand-picked thread close to the button, button count to be
    confirmed (always warn), pocket on a non-plain fabric (pattern matching), and pocket
    size/position not set (FAIL whenever there are pockets). Logo crossing a pocket was
    already checked per logo. Topstitching blending in is not flagged (tone-on-tone is normal).
-5. Product description writer: a short, editable online-store / Instagram description
-   for a design.
+
+BUILT, awaiting test
+5. Product description writer (studio "Describe" tab; `kind: 'description'`;
+   `src/features/advisor/description.ts`, `DescriptionTab.tsx`). Simple and Premium tones
+   from one request, hashtags (on by default), "Use this"/"Replace my text", editable box,
+   Copy, saved in `designs.description` / `description_tone`. Built-in text without AI.
+   Only design data is sent (no fabric name, supplier, refs, sizes or pictures).
+   - Claims filter `claims.ts` (copy in the function: keep both in step) drops any
+     sentence/hashtag with numbers, sizes, ages, prices, measurements, certifications,
+     origin, fibres or fabric qualities, unless the word is in the facts (brand,
+     composition, GSM, pattern words).
+   - Pattern words: `fabrics.pattern_description`, a few words on how the pattern looks.
+     The fabric advisor now returns it (`kind: 'fabric'` v3); otherwise `kind: 'pattern'`
+     asks once from a 256 px thumbnail (`patternWords.ts`). Reset when the fabric picture
+     changes. Plain fabrics are described by colour.
+   - Brand name: `/settings` page (`src/features/settings/`), `profiles.brand_name`; empty
+     = brand left out. Reuse it for the tech pack.
 
 ### 3D shirt (modular model)
 - `public/models/boys-shirt.glb`, built by `model-source/build_shirt.py` from
@@ -301,5 +315,6 @@ TO DO
 - Real pocket measurements need a place to be entered (Phase 6 size chart or the
   placement standards). The "Pocket size and position not set" fail clears only from
   those real values, never from the studio's preview sliders.
+- Product descriptions are English only; other languages later.
 - Not yet known: my real size chart, logo placement standards, pocket size/position and
   button counts. Ask; never invent them.

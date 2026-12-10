@@ -8,6 +8,7 @@ import { COLLAR_OPTIONS, SLEEVE_OPTIONS } from '@/features/garments/boys-shirt/c
 import type { FabricWithUrl } from '@/types/database'
 import { aiImage, aiSheet, askAdvisor, hasAiConsent, withoutMeasurements } from './ai'
 import AiConsentDialog from './AiConsentDialog'
+import { rememberPattern } from './patternWords'
 import { colourNames, type ColourShare } from './colour'
 import {
   GARMENT_IDEAS, PAIRING_USES, POCKET_CHOICES, pairingUseSchema, patternSize, ruleStyle, shirtStyleSchema,
@@ -28,6 +29,8 @@ interface Props {
 const pick = z.object({ id: z.string(), reason: z.string() })
 
 const answerSchema = z.object({
+  /** how the pattern looks, kept for product descriptions */
+  pattern: z.string().nullable().default(null),
   garments: z.array(pick),
   style: shirtStyleSchema.extend({ reason: z.string() }),
   // only the fabrics the AI rated a good match
@@ -117,6 +120,7 @@ export default function FabricAdvisor({ fabric, fabrics, styleActions, onOpenFab
       if (!reply.ok) { setMessage(reply.message); return }
 
       const { garments, style, partners } = reply.result
+      void rememberPattern(fabric, reply.result.pattern)
       setShown({
         fromAi: true,
         garments: garments.map(g => ({ id: g.id, reason: withoutMeasurements(g.reason) })),

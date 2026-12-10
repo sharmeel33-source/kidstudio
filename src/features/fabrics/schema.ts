@@ -80,6 +80,7 @@ export const fabricRowSchema = z.object({
   yarn_count: text,
   composition: text,
   supplier: text,
+  pattern_description: text,
   created_at: z.string(),
   updated_at: z.string(),
 })

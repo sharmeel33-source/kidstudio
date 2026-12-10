@@ -2,6 +2,8 @@ export interface Profile {
   id: string
   full_name: string | null
   business_name: string | null
+  /** shown in product descriptions and tech packs; null = leave it out */
+  brand_name: string | null
   created_at: string
 }
 
@@ -26,6 +28,8 @@ export interface Fabric {
   yarn_count: string | null
   composition: string | null
   supplier: string | null
+  /** how the pattern looks, from the AI ("small navy gingham check"); reset when the picture changes */
+  pattern_description: string | null
   created_at: string
   updated_at: string
 }
