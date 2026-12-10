@@ -160,8 +160,10 @@ Update the checkboxes in this file when a phase is complete.
 Phases 0-4 are done. Phase 5 is done except the skipped chat. Stage 1 (buttons and pockets) is DONE and
 tested by me (9 Dec 2026). Stage 2 Features 1-3 are DONE and tested by me (9 Dec 2026).
 STAGE 2 IS COMPLETE (Features 1-5 tested by me, 10 Dec 2026; chat skipped for now).
-NEXT: ask me which phase/task comes next
-(Phase 6 size chart needs my real size chart; public-app protection is also pending). Checks: `npm run build` and `npm test`. Don't start the dev
+NOW: Phase 6 (size chart engine), built in steps, each tested by me, then committed and
+pushed: 6a SQL + pure logic (BUILT 10 Dec 2026, awaiting SQL run) → 6b chart page →
+6c status/versions/compare → 6d design link + "Ready for factory?" + standards beside the
+chart → 6e AI chart photo reader. See "Size charts" below. Checks: `npm run build` and `npm test`. Don't start the dev
 server. Commit and push after each feature.
 
 ### Done in Stage 1
@@ -225,6 +227,22 @@ DONE and tested (9 Dec 2026). No SQL was needed for any of them.
      changes. Plain fabrics are described by colour.
    - Brand name: `/settings` page (`src/features/settings/`), `profiles.brand_name`; empty
      = brand left out. Reuse it for the tech pack.
+
+### Size charts (Phase 6, `src/features/sizing/`)
+- Decisions (10 Dec 2026): sizes start as placeholders "Size 1"–"Size 9" (renamable);
+  several named charts per garment; approval allowed once every warning is ticked as seen
+  (missing values and bad names block); designs stay on their linked approved version and
+  show ⚠️ with a Switch button when a newer one is approved.
+- Charts start EMPTY. Values are stored in cm (`src/lib/units.ts`, 1 in = 2.54 cm); inches
+  only for showing/typing. Default points: `garments/boys-shirt/measurements.ts` (names
+  only; "how measured" starts empty). Pocket points clear the pocket ❌ in 6d.
+- Tables `size_charts` + `size_chart_versions` (jsonb sizes/points/measurements/grading/
+  acknowledged); `designs.size_chart_version_id`. SQL `supabase/phase6-size-charts.sql`.
+  Approved versions can never change (RLS + trigger); proposed only changes status;
+  draft → approved must pass proposed; a design may link only to an approved version.
+- Grading (`grading.ts`): base size value + steps; calculated values carry a trace; typed
+  values always win (difference → warning). Checks: `validate.ts`. Paste: `paste.ts`.
+  Versions/compare: `versions.ts`.
 
 ### 3D shirt (modular model)
 - `public/models/boys-shirt.glb`, built by `model-source/build_shirt.py` from
