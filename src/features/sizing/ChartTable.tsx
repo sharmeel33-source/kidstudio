@@ -73,6 +73,23 @@ function ValueCell({ cell, unit, editable, flagged, selected, label, onSelect, o
   )
 }
 
+function GradeButton({ active, label, onClick }: { active: boolean; label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={`Grading for ${label}`}
+      title="Grading"
+      className={cn(
+        'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border',
+        active ? 'border-accent bg-accent-soft text-accent' : 'border-border text-text-muted',
+      )}
+    >
+      <SlidersHorizontal size={16} />
+    </button>
+  )
+}
+
 export default function ChartTable(props: Props) {
   const { chart, unit, editable, issues, selected, onSelect, onValue, onRenameSize, onGrade } = props
   const flagged = new Set(issues.filter(i => i.sizeId).map(i => `${i.pointId}:${i.sizeId}`))
@@ -82,7 +99,7 @@ export default function ChartTable(props: Props) {
       <table className="border-separate border-spacing-0 text-sm">
         <thead>
           <tr>
-            <th className="sticky left-0 z-10 w-36 min-w-36 border-b border-border bg-surface px-3 py-2 text-left text-xs font-semibold uppercase tracking-widest text-text-muted sm:w-52 sm:min-w-52">
+            <th className="sticky left-0 z-10 w-44 min-w-44 border-b border-border bg-surface px-3 py-2 text-left text-xs font-semibold uppercase tracking-widest text-text-muted sm:w-60 sm:min-w-60">
               Measurement
             </th>
             {chart.sizes.map((size, i) => (
@@ -107,10 +124,17 @@ export default function ChartTable(props: Props) {
             <tr key={point.id}>
               <th
                 scope="row"
-                className="sticky left-0 z-10 w-36 min-w-36 border-b border-border bg-surface px-3 py-1 text-left align-middle font-medium text-text sm:w-52 sm:min-w-52"
+                className="sticky left-0 z-10 w-44 min-w-44 border-b border-border bg-surface py-1 pl-3 pr-1 text-left align-middle font-medium text-text sm:w-60 sm:min-w-60"
               >
-                <span className="line-clamp-2 text-sm">{point.label || 'Unnamed point'}</span>
-                {point.how && <span className="line-clamp-1 text-xs font-normal text-text-muted">{point.how}</span>}
+                <div className="flex items-center gap-1">
+                  <div className="min-w-0 flex-1">
+                    <span className="line-clamp-2 text-sm">{point.label || 'Unnamed point'}</span>
+                    {point.how
+                      ? <span className="line-clamp-2 text-xs font-normal text-text-muted">{point.how}</span>
+                      : <span className="text-xs font-normal italic text-warning">How measured? Not noted</span>}
+                  </div>
+                  <GradeButton active={!!chart.grading[point.id]} label={point.label} onClick={() => onGrade(point.id)} />
+                </div>
               </th>
               {chart.sizes.map(size => (
                 <td key={size.id} className="border-b border-border px-1 py-1">
@@ -127,17 +151,7 @@ export default function ChartTable(props: Props) {
                 </td>
               ))}
               <td className="border-b border-border px-2 py-1 text-center">
-                <button
-                  type="button"
-                  onClick={() => onGrade(point.id)}
-                  aria-label={`Grading for ${point.label}`}
-                  className={cn(
-                    'inline-flex h-11 w-11 items-center justify-center rounded-full border',
-                    chart.grading[point.id] ? 'border-accent bg-accent-soft text-accent' : 'border-border text-text-muted',
-                  )}
-                >
-                  <SlidersHorizontal size={16} />
-                </button>
+                <GradeButton active={!!chart.grading[point.id]} label={point.label} onClick={() => onGrade(point.id)} />
               </td>
             </tr>
           ))}

@@ -161,9 +161,8 @@ Phases 0-4 are done. Phase 5 is done except the skipped chat. Stage 1 (buttons a
 tested by me (9 Dec 2026). Stage 2 Features 1-3 are DONE and tested by me (9 Dec 2026).
 STAGE 2 IS COMPLETE (Features 1-5 tested by me, 10 Dec 2026; chat skipped for now).
 NOW: Phase 6 (size chart engine), built in steps, each tested by me, then committed and
-pushed: 6a SQL + pure logic (DONE, SQL run 10 Dec 2026) → 6b chart page (BUILT 10 Dec
-2026, awaiting my test: `/sizes`, `SizeChartPage.tsx`, edits in `edit.ts`) →
-6c status/versions/compare → 6d design link + "Ready for factory?" + standards beside the
+pushed: 6a SQL + pure logic (DONE) → 6b chart page (DONE, tested 10 Dec 2026) →
+6c status/versions/compare (BUILT 10 Dec 2026, awaiting my test) → 6d design link + "Ready for factory?" + standards beside the
 chart → 6e AI chart photo reader. See "Size charts" below. Checks: `npm run build` and `npm test`. Don't start the dev
 server. Commit and push after each feature.
 
@@ -241,6 +240,10 @@ DONE and tested (9 Dec 2026). No SQL was needed for any of them.
   acknowledged); `designs.size_chart_version_id`. SQL `supabase/phase6-size-charts.sql`.
   Approved versions can never change (RLS + trigger); proposed only changes status;
   draft → approved must pass proposed; a design may link only to an approved version.
+- Every point needs a "how measured" note (⚠️ to check if empty). Ticks "seen" are stored as
+  warning id + its cm wording (`ackKey`), so a changed warning must be ticked again.
+  Proposing needs no ✕ warnings; approving needs every ⚠️ ticked. A new version is a draft
+  copied from any version; only drafts can be thrown away.
 - Grading (`grading.ts`): base size value + steps; calculated values carry a trace; typed
   values always win (difference → warning). Checks: `validate.ts`. Paste: `paste.ts`.
   Versions/compare: `versions.ts`.

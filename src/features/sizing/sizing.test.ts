@@ -5,7 +5,7 @@ import { cellValue, describeTrace, gradedCm } from './grading'
 import { matchPoint, pastedGrid, readPaste } from './paste'
 import { chartContentSchema, emptyChart, type ChartContent } from './schema'
 import { compareCharts, draftFrom, nextStatuses } from './versions'
-import { approvalBlockers, canApprove, chartIssues, hasAllValues } from './validate'
+import { ackKey, approvalBlockers, canApprove, chartIssues, hasAllValues } from './validate'
 
 // TEST DATA ONLY — made-up numbers to exercise the maths, not a real size chart.
 let counter = 0
@@ -15,7 +15,7 @@ function chartWith(rows: Record<string, (number | null)[]>, sizeCount = 5): Char
   counter = 0
   const chart = emptyChart(ids)
   chart.sizes = chart.sizes.slice(0, sizeCount)
-  chart.points = chart.points.filter(p => p.id in rows)
+  chart.points = chart.points.filter(p => p.id in rows).map(p => ({ ...p, how: 'test note' }))
   for (const [pointId, values] of Object.entries(rows)) {
     chart.measurements[pointId] = {}
     values.forEach((cm, i) => {
@@ -146,10 +146,21 @@ describe('warnings', () => {
     expect(blocking).toEqual([])
     expect(unticked.map(i => i.kind)).toEqual(['not-growing', 'odd-jump'])
     expect(canApprove(chart)).toBe(false)
-    chart.acknowledged = [unticked[0].id]
+    chart.acknowledged = [ackKey(unticked[0])]
     expect(canApprove(chart)).toBe(false)
-    chart.acknowledged = unticked.map(i => i.id)
+    chart.acknowledged = unticked.map(ackKey)
     expect(canApprove(chart)).toBe(true)
+    // a changed warning must be ticked again
+    chart.measurements.chest[chart.sizes[3].id].cm = 33
+    expect(canApprove(chart)).toBe(false)
+  })
+
+  it('asks for a note on how each point is measured', () => {
+    const chart = chartWith({ chest: [28, 29, 30] }, 3)
+    chart.points[0].how = ' '
+    const issue = chartIssues(chart).find(i => i.kind === 'no-how')!
+    expect(issue.blocks).toBe(false)
+    expect(issue.message).toMatch(/^Chest: no note on how it is measured/)
   })
 
   it('knows when all pocket points have every value', () => {
@@ -210,6 +221,12 @@ describe('versions', () => {
     expect(draft.acknowledged).toEqual([])
     draft.measurements.chest[draft.sizes[0].id].cm = 27
     expect(chart.measurements.chest[chart.sizes[0].id].cm).toBe(28)
+  })
+
+  it('copies only the chart content, never the old version’s id or status', () => {
+    const chart = chartWith({ chest: [28, 29, 30] }, 3)
+    const row = { ...chart, id: 'v1', status: 'approved', version: 1 } as ChartContent
+    expect(Object.keys(draftFrom(row)).sort()).toEqual(['acknowledged', 'grading', 'measurements', 'points', 'sizes'])
   })
 
   it('lists what changed between versions', () => {
