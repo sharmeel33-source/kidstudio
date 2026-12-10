@@ -10,7 +10,7 @@ import type { ChartContent } from './schema'
 
 export type IssueKind =
   | 'missing' | 'size-name' | 'point-name' | 'not-growing' | 'odd-jump' | 'unit-mixup'
-  | 'sleeve-order' | 'grading-differs' | 'grading-base'
+  | 'sleeve-order' | 'grading-differs' | 'grading-base' | 'no-how'
 
 export interface Issue {
   /** stable, so a tick "seen" stays with the same warning */
@@ -67,6 +67,13 @@ export function chartIssues(chart: ChartContent, unit: Unit = 'cm'): Issue[] {
   for (const point of chart.points) {
     const label = point.label.trim() || 'Unnamed point'
     const row = rowValues(chart, point.id)
+
+    if (!point.how.trim()) {
+      issues.push({
+        id: `no-how:${point.id}`, kind: 'no-how', blocks: false, pointId: point.id,
+        message: `${label}: no note on how it is measured (for example full or half chest). Your factory needs it.`,
+      })
+    }
 
     // missing values
     const missing = row.flatMap((cell, i) => (cell ? [] : [i]))
@@ -166,12 +173,27 @@ export function chartIssues(chart: ChartContent, unit: Unit = 'cm'): Issue[] {
   return issues
 }
 
+/**
+ * What a tick "seen" is stored as: the warning and its exact words (in cm), so
+ * if the values change, the changed warning must be ticked again.
+ */
+export const ackKey = (issue: Issue) => `${issue.id}|${issue.message}`
+
+/**
+ * The stored tick for a warning shown in any unit: ticks always use the cm
+ * wording, so switching units never loses or fakes a tick.
+ */
+export function ackKeyOf(chart: ChartContent, issueId: string): string | null {
+  const issue = chartIssues(chart).find(i => i.id === issueId)
+  return issue ? ackKey(issue) : null
+}
+
 /** Can this chart be approved? Missing values and name problems block; other warnings need a tick. */
 export function approvalBlockers(chart: ChartContent, issues = chartIssues(chart)): { blocking: Issue[]; unticked: Issue[] } {
   const ticked = new Set(chart.acknowledged)
   return {
     blocking: issues.filter(i => i.blocks),
-    unticked: issues.filter(i => !i.blocks && !ticked.has(i.id)),
+    unticked: issues.filter(i => !i.blocks && !ticked.has(ackKey(i))),
   }
 }
 

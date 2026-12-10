@@ -1,16 +1,19 @@
-/** One size chart: its current draft, with the table, grading, paste and warnings. */
+/** One size chart: its versions, the table, grading, paste, warnings and approval. */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useParams } from 'react-router-dom'
-import { ArrowLeft, ClipboardPaste, Minus, Plus, Save } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, ClipboardPaste, CopyPlus, Minus, Plus, Save, Send, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { useAuth } from '@/app/AuthProvider'
 import { dbErrorMessage } from '@/lib/dbErrors'
 import { formatLength } from '@/lib/units'
 import { Pill, SectionTitle } from '@/features/designs/studio/controls'
 import ChartTable from './ChartTable'
-import { loadChart, renameChart, saveDraft } from './chartStore'
+import {
+  deleteDraft, loadChart, newDraftFrom, renameChart, saveAcknowledged, saveDraft, setStatus,
+} from './chartStore'
 import {
   addPoint, addSize, applyRows, movePoint, removePoint, removeSize, renameSize, setGrading, setValue,
   updatePoint, valuesInSize,
@@ -22,7 +25,8 @@ import PasteDialog from './PasteDialog'
 import PointsEditor from './PointsEditor'
 import { MAX_SIZES, MIN_SIZES, type ChartContent, type ChartRow, type VersionRow } from './schema'
 import { useUnit } from './useUnit'
-import { chartIssues } from './validate'
+import { ackKeyOf, approvalBlockers, chartIssues, type Issue } from './validate'
+import VersionsPanel from './VersionsPanel'
 import { isEditable, STATUS_LABELS } from './versions'
 
 const contentOf = ({ sizes, points, measurements, grading, acknowledged }: VersionRow): ChartContent =>
@@ -32,7 +36,9 @@ export default function SizeChartPage() {
   const { chartId = '' } = useParams()
   const [state, setState] = useState<'loading' | 'missing' | 'error' | 'ready'>('loading')
   const [chart, setChart] = useState<ChartRow | null>(null)
-  const [version, setVersion] = useState<VersionRow | null>(null)
+  const { user } = useAuth()
+  const [versions, setVersions] = useState<VersionRow[]>([])
+  const [viewingId, setViewingId] = useState<string | null>(null)
   const [content, setContent] = useState<ChartContent | null>(null)
   const [saved, setSaved] = useState('')
   const [saving, setSaving] = useState(false)
@@ -43,6 +49,25 @@ export default function SizeChartPage() {
   const [pasting, setPasting] = useState(false)
   const [editingPoints, setEditingPoints] = useState(false)
   const [removing, setRemoving] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [approving, setApproving] = useState(false)
+  const version = versions.find(v => v.id === viewingId) ?? null
+
+  function open(v: VersionRow) {
+    setViewingId(v.id)
+    setContent(contentOf(v))
+    setSaved(JSON.stringify(contentOf(v)))
+    setSelected(null)
+  }
+
+  /** a version changed in the database: keep the list and the open version in step */
+  function replaced(row: VersionRow) {
+    setVersions(vs => vs.map(v => (v.id === row.id ? row : v)))
+    if (row.id === viewingId) {
+      setContent(contentOf(row))
+      setSaved(JSON.stringify(contentOf(row)))
+    }
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -53,8 +78,9 @@ export default function SizeChartPage() {
       const current = found.versions.find(v => v.status === 'draft') ?? found.versions[0] ?? null
       setChart(found.chart)
       setName(found.chart.name)
-      setVersion(current)
+      setVersions(found.versions)
       if (current) {
+        setViewingId(current.id)
         setContent(contentOf(current))
         setSaved(JSON.stringify(contentOf(current)))
       }
@@ -76,6 +102,7 @@ export default function SizeChartPage() {
   }, [dirty])
 
   const issues = useMemo(() => (content ? chartIssues(content, unit) : []), [content, unit])
+  const blockers = useMemo(() => (content ? approvalBlockers(content) : null), [content])
 
   if (state === 'loading') return <div className="h-[60vh] animate-pulse rounded-2xl bg-surface-muted" />
   if (state !== 'ready' || !chart || !version || !content) {
@@ -89,24 +116,91 @@ export default function SizeChartPage() {
 
   const editable = isEditable(version.status)
   const change = (next: ChartContent) => setContent(next)
+  const contentDirty = JSON.stringify(content) !== saved
+  const draft = versions.find(v => v.status === 'draft') ?? null
+  const newest = Math.max(...versions.map(v => v.version))
 
-  async function save() {
-    if (!content || !version || !chart) return
+  /** Saves the name and, for a draft, its content. Returns false if it failed. */
+  async function save(quiet = false): Promise<boolean> {
+    if (!content || !version || !chart) return false
     setSaving(true)
     try {
       if (name.trim() && name.trim() !== chart.name) {
         await renameChart(chart.id, name)
         setChart({ ...chart, name: name.trim() })
       }
-      const row = await saveDraft(version.id, content)
-      setVersion(row)
-      setSaved(JSON.stringify(contentOf(row)))
-      toast.success('Size chart saved.')
+      if (editable && contentDirty) replaced(await saveDraft(version.id, content))
+      if (!quiet) toast.success('Size chart saved.')
+      return true
     } catch (err) {
       toast.error(dbErrorMessage(err, 'Could not save the size chart.'))
+      return false
     } finally {
       setSaving(false)
     }
+  }
+
+  async function run(action: () => Promise<void>, failure: string) {
+    setBusy(true)
+    try {
+      await action()
+    } catch (err) {
+      toast.error(dbErrorMessage(err, failure))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const propose = () => run(async () => {
+    if (dirty && !(await save(true))) return
+    replaced(await setStatus(version.id, 'proposed'))
+    toast.success('Proposed for approval. The chart is locked while it waits.')
+  }, 'Could not propose the chart.')
+
+  const backToDraft = () => run(async () => {
+    replaced(await setStatus(version.id, 'draft'))
+    toast.success('Back to draft: you can edit it again.')
+  }, 'Could not move the chart back to draft.')
+
+  const approve = () => run(async () => {
+    replaced(await setStatus(version.id, 'approved'))
+    setApproving(false)
+    toast.success(`Version ${version.version} approved. It can no longer change.`)
+  }, 'Could not approve the chart.')
+
+  const makeNewVersion = () => run(async () => {
+    if (!user) return
+    if (draft) { open(draft); return }
+    const row = await newDraftFrom(user.id, version, newest)
+    setVersions(vs => [row, ...vs])
+    open(row)
+    toast.success(`Version ${row.version} made as a draft, copied from version ${version.version}.`)
+  }, 'Could not make a new version.')
+
+  const discardDraft = () => run(async () => {
+    if (!window.confirm(`Throw away draft version ${version.version}? Its changes are lost.`)) return
+    await deleteDraft(version.id)
+    const rest = versions.filter(v => v.id !== version.id)
+    setVersions(rest)
+    open(rest[0])
+    toast.success('Draft thrown away.')
+  }, 'Could not throw away the draft.')
+
+  const ticks = version.status === 'approved' ? null : {
+    isTicked: (issue: Issue) => {
+      const key = ackKeyOf(content, issue.id)
+      return !!key && content.acknowledged.includes(key)
+    },
+    onTick: (issue: Issue, seen: boolean) => {
+      const key = ackKeyOf(content, issue.id)
+      if (!key) return
+      const acknowledged = seen
+        ? [...new Set([...content.acknowledged, key])]
+        : content.acknowledged.filter(k => k !== key)
+      // a draft saves ticks with everything else; a proposed chart saves them at once
+      if (editable) change({ ...content, acknowledged })
+      else run(async () => { replaced(await saveAcknowledged(version.id, acknowledged)) }, 'Could not save the tick.')
+    },
   }
 
   const picked = selected && content.points.find(p => p.id === selected.pointId)
@@ -135,16 +229,69 @@ export default function SizeChartPage() {
         <span className="rounded-full bg-surface-muted px-3 py-1 text-xs font-medium text-text-muted">
           {STATUS_LABELS[version.status]} · version {version.version}
         </span>
-        <Button type="button" disabled={saving || !dirty || !name.trim()} onClick={save}>
+        <Button type="button" disabled={saving || !dirty || !name.trim()} onClick={() => save()}>
           <Save size={16} /> {saving ? 'Saving…' : 'Save'}
         </Button>
       </div>
 
-      {!editable && (
-        <p className="rounded-xl bg-accent-soft px-3 py-2 text-sm text-text">
-          This version is {STATUS_LABELS[version.status].toLowerCase()} and locked. Making a new version to edit comes in the next update.
-        </p>
-      )}
+      <Card className="flex flex-col gap-3 p-4">
+        {version.status === 'draft' && (
+          <>
+            <p className="text-sm text-text">
+              <span className="font-semibold">Draft.</span> Edit freely. When the values are complete, propose it for
+              approval: it is then locked while it waits.
+            </p>
+            {blockers && blockers.blocking.length > 0 && (
+              <p className="text-sm text-text-muted">Fix {blockers.blocking.length} warning(s) marked ✕ below before proposing.</p>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" disabled={busy || saving || !blockers || blockers.blocking.length > 0} onClick={propose}>
+                <Send size={16} /> {dirty ? 'Save and propose' : 'Propose for approval'}
+              </Button>
+              {versions.length > 1 && (
+                <Button variant="outline" type="button" disabled={busy} onClick={discardDraft}>Throw away this draft</Button>
+              )}
+            </div>
+          </>
+        )}
+        {version.status === 'proposed' && (
+          <>
+            <p className="text-sm text-text">
+              <span className="font-semibold">Proposed</span> and locked, waiting for approval. Approved values become
+              final and can never change.
+            </p>
+            {blockers && blockers.unticked.length > 0 && (
+              <p className="text-sm text-text-muted">Tick each “to check” warning below as seen to approve ({blockers.unticked.length} left).</p>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                disabled={busy || !blockers || blockers.blocking.length > 0 || blockers.unticked.length > 0}
+                onClick={() => setApproving(true)}
+              >
+                <CheckCircle2 size={16} /> Approve
+              </Button>
+              <Button variant="outline" type="button" disabled={busy} onClick={backToDraft}>
+                <Undo2 size={16} /> Back to draft
+              </Button>
+            </div>
+          </>
+        )}
+        {version.status === 'approved' && (
+          <>
+            <p className="text-sm text-text">
+              <span className="font-semibold">Approved</span>
+              {version.approved_at && ` on ${new Date(version.approved_at).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}`}.
+              {' '}These values are final and can never change. To change them, make a new version.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" type="button" disabled={busy || dirty} onClick={makeNewVersion}>
+                <CopyPlus size={16} /> {draft ? `Open draft version ${draft.version}` : 'Make a new version'}
+              </Button>
+            </div>
+          </>
+        )}
+      </Card>
 
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm text-text-muted">Show in</span>
@@ -223,12 +370,40 @@ export default function SizeChartPage() {
       <Card className="flex flex-col gap-3 p-4">
         <SectionTitle>Warnings</SectionTitle>
         <IssuesPanel
+          ticks={ticks}
           issues={issues}
           onPick={issue => {
             if (issue.pointId && issue.sizeId) setSelected({ pointId: issue.pointId, sizeId: issue.sizeId })
           }}
         />
       </Card>
+
+      <Card className="flex flex-col gap-3 p-4">
+        <SectionTitle>Versions</SectionTitle>
+        <VersionsPanel
+          key={version.id}
+          versions={versions}
+          viewingId={version.id}
+          unit={unit}
+          onOpen={dirty ? null : open}
+        />
+      </Card>
+
+      <Dialog open={approving} onOpenChange={setApproving}>
+        <DialogContent className="w-[calc(100%-2rem)] sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Approve version {version.version}?</DialogTitle>
+            <DialogDescription>
+              Its values become final: they can never be changed, and designs can use this chart. To change anything
+              later, you make a new version.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex gap-3">
+            <Button variant="outline" type="button" onClick={() => setApproving(false)}>Not yet</Button>
+            <Button type="button" className="flex-1" disabled={busy} onClick={approve}>Approve</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {grading && (
         <GradingDialog

@@ -24,7 +24,8 @@ export function nextStatuses(status: ChartStatus, chart: ChartContent): ChartSta
 export const isEditable = (status: ChartStatus) => status === 'draft'
 
 /** A new draft copied from any version; its warnings must be ticked again. */
-export const draftFrom = (chart: ChartContent): ChartContent => structuredClone({ ...chart, acknowledged: [] })
+export const draftFrom = ({ sizes, points, measurements, grading }: ChartContent): ChartContent =>
+  structuredClone({ sizes, points, measurements, grading, acknowledged: [] })
 
 export interface Difference {
   what: 'size' | 'point' | 'value'

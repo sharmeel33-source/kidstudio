@@ -3,8 +3,9 @@ import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { dbErrorMessage } from '@/lib/dbErrors'
 import {
-  chartRowSchema, emptyChart, versionRowSchema, type ChartContent, type ChartRow, type VersionRow,
+  chartRowSchema, emptyChart, versionRowSchema, type ChartContent, type ChartRow, type ChartStatus, type VersionRow,
 } from './schema'
+import { draftFrom } from './versions'
 
 export interface ChartSummary extends ChartRow {
   versions: Pick<VersionRow, 'id' | 'version' | 'status' | 'updated_at'>[]
@@ -101,4 +102,51 @@ export async function deleteChart(chartId: string): Promise<void> {
   const { error, count } = await supabase.from('size_charts').delete({ count: 'exact' }).eq('id', chartId)
   if (error) throw error
   if (!count) throw new Error('This chart has an approved version, so it is kept as part of your records.')
+}
+
+/**
+ * Moves a version to another status. The database allows only
+ * draft → proposed → approved, and proposed → draft.
+ */
+export async function setStatus(versionId: string, status: ChartStatus): Promise<VersionRow> {
+  const { data, error } = await supabase
+    .from('size_chart_versions')
+    .update({ status } as never)
+    .eq('id', versionId)
+    .select('*')
+    .single()
+  if (error) throw error
+  return versionRowSchema.parse(data)
+}
+
+/** Saves the warnings ticked as seen (allowed while draft or proposed). */
+export async function saveAcknowledged(versionId: string, acknowledged: string[]): Promise<VersionRow> {
+  const { data, error } = await supabase
+    .from('size_chart_versions')
+    .update({ acknowledged } as never)
+    .eq('id', versionId)
+    .select('*')
+    .single()
+  if (error) throw error
+  return versionRowSchema.parse(data)
+}
+
+/** A new draft copied from a version, numbered after the newest one. */
+export async function newDraftFrom(userId: string, from: VersionRow, newest: number): Promise<VersionRow> {
+  const { data, error } = await supabase
+    .from('size_chart_versions')
+    .insert({
+      chart_id: from.chart_id, user_id: userId, version: newest + 1, status: 'draft',
+      ...contentColumns(draftFrom(from)),
+    } as never)
+    .select('*')
+    .single()
+  if (error) throw error
+  return versionRowSchema.parse(data)
+}
+
+/** Throws away a draft (only drafts can be deleted). */
+export async function deleteDraft(versionId: string): Promise<void> {
+  const { error } = await supabase.from('size_chart_versions').delete().eq('id', versionId).eq('status', 'draft')
+  if (error) throw error
 }
