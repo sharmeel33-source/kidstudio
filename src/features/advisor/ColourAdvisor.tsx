@@ -11,7 +11,7 @@ import { artPath, getLogoArt } from '@/features/logos/logoArt'
 import type { FabricWithUrl, LogoWithUrl } from '@/types/database'
 import { aiImage, askAdvisor, hasAiConsent, withoutMeasurements } from './ai'
 import AiConsentDialog from './AiConsentDialog'
-import { colourName, fromHex } from './colour'
+import { colourName, colourNames, fromHex } from './colour'
 import { colourChoices, ruleLooks, sameLook, type Look } from './looks'
 import { fabricColoursOf, loadImage, logoColours } from './pictures'
 
@@ -91,7 +91,8 @@ export default function ColourAdvisor({
           picture: fabric.storage_path.split('/').pop(),
           name: fabric.name,
           plain: fabric.is_plain,
-          main_colours: colours.map(c => ({ name: colourName(c.rgb), percent: Math.round(c.share * 100) })),
+          main_colours: colourNames(colours.map(c => c.rgb))
+            .map((name, i) => ({ name, percent: Math.round(colours[i].share * 100) })),
         },
         garment: `boys' shirt, ${SLEEVE_OPTIONS[shirt.sleeve].label} sleeves, ${COLLAR_OPTIONS[shirt.collar].label} collar, ${pocketSummary(trims)}`,
         logo: art && logo

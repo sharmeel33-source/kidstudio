@@ -18,7 +18,7 @@ import { sizeLabels } from '@/features/logos/standards/schema'
 import { useStandards } from '@/features/logos/standards/useStandards'
 import type { FabricWithUrl, LogoWithUrl } from '@/types/database'
 import { aiImage, askAdvisor, hasAiConsent, withoutMeasurements } from './ai'
-import { colourName, fromHex } from './colour'
+import { colourName, colourNames, fromHex } from './colour'
 import { buildOptions, optionTitle, type LogoOption, type OptionChanges } from './options'
 import AiConsentDialog from './AiConsentDialog'
 import { loadImage, logoColours, useFabricColours } from './pictures'
@@ -107,7 +107,8 @@ export default function LogoAdvisor({
         fabric: {
           name: fabric.name,
           plain: fabric.is_plain,
-          colours: fabricColours.map(c => ({ name: colourName(c.rgb), percent: Math.round(c.share * 100) })),
+          colours: colourNames(fabricColours.map(c => c.rgb))
+            .map((name, i) => ({ name, percent: Math.round(fabricColours[i].share * 100) })),
         },
         logo: { name: logo.name, colours: colours.map(c => colourName(c.rgb)), has_shading: shaded },
         // a steady order, so the same question finds the saved answer

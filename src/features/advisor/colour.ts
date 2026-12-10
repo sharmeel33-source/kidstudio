@@ -54,3 +54,46 @@ export function colourName(rgb: Rgb): string {
   }
   return best[0]
 }
+
+const lightness = (rgb: Rgb) => difference(rgb, [0, 0, 0])
+
+const lower = (name: string) => name.charAt(0).toLowerCase() + name.slice(1)
+const rest = (name: string) => name.slice(name.indexOf(' ') + 1)
+
+function lighterName(name: string): string {
+  if (name.startsWith('Light ')) return `Pale ${rest(name)}`
+  if (name.startsWith('Dark ')) return `Mid ${rest(name)}`
+  return `Light ${lower(name)}`
+}
+
+function darkerName(name: string): string {
+  if (name.startsWith('Dark ')) return `Deep ${rest(name)}`
+  if (name.startsWith('Light ')) return `Mid ${rest(name)}`
+  return `Dark ${lower(name)}`
+}
+
+/**
+ * Names for a set of colours shown together, each one different. When two share
+ * a name, the one nearest that name keeps it and the others become lighter or
+ * darker versions ("Light grey" and "Pale grey", "Charcoal" and "Dark charcoal").
+ */
+export function colourNames(colours: Rgb[]): string[] {
+  const names = colours.map(colourName)
+  const reference = new Map(NAMES)
+  for (const name of new Set(names)) {
+    const group = colours.map((rgb, i) => ({ rgb, i })).filter(({ i }) => names[i] === name)
+    if (group.length < 2) continue
+    const ref = fromHex(reference.get(name)!)
+    const keeper = group.reduce((a, b) => (difference(b.rgb, ref) < difference(a.rgb, ref) ? b : a))
+    for (const { rgb, i } of group) {
+      if (i !== keeper.i) names[i] = lightness(rgb) > lightness(keeper.rgb) ? lighterName(name) : darkerName(name)
+    }
+  }
+  // still the same (three or more close shades): number them
+  const seen = new Map<string, number>()
+  return names.map(name => {
+    const count = (seen.get(name) ?? 0) + 1
+    seen.set(name, count)
+    return count > 1 ? `${name} ${count}` : name
+  })
+}

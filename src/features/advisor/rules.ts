@@ -249,13 +249,17 @@ export function trimChecks(trims: Trims, fabric: Fabric | null, fabricColours: C
   const button = fromHex(trims.buttonColour ?? MODEL_BUTTON_HEX)
   if (!fabricColours) {
     checks.push({ id: 'button-contrast', level: 'warn', title: 'Button contrast could not be checked yet' })
-  } else if (hiddenShare([{ rgb: button, share: 1 }], fabricColours) > 0.5) {
-    checks.push({
-      id: 'button-contrast', level: 'warn', title: 'Buttons blend into the fabric',
-      detail: 'Fine if you want tone-on-tone buttons. Otherwise choose a colour that stands out.',
-    })
   } else {
-    checks.push({ id: 'button-contrast', level: 'ok', title: 'Buttons stand out from the fabric' })
+    const preview = trims.buttonColour ? '' : 'Checked against the preview colour. '
+    checks.push(hiddenShare([{ rgb: button, share: 1 }], fabricColours) > 0.5
+      ? {
+        id: 'button-contrast', level: 'warn', title: 'Buttons blend into the fabric',
+        detail: `${preview}Fine if you want tone-on-tone buttons. Otherwise choose a colour that stands out.`,
+      }
+      : {
+        id: 'button-contrast', level: 'ok', title: 'Buttons stand out from the fabric',
+        ...(preview && { detail: preview.trim() }),
+      })
   }
 
   // the automatic thread is always picked to show against the button

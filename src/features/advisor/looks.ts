@@ -4,7 +4,7 @@
  * Pure functions only. Screen colours, never supplier, thread or ink codes.
  */
 import { BUTTON_SWATCHES, type Finish, type Trims } from '@/features/garments/boys-shirt/trims'
-import { colourName, difference, fromHex, toHex, type ColourShare } from './colour'
+import { colourNames, difference, fromHex, toHex, type ColourShare } from './colour'
 import type { ColourSwap } from './options'
 import { CANDIDATES, matchingColours } from './palette'
 
@@ -36,7 +36,8 @@ export function colourChoices(fabric: ColourShare[]): ColourChoice[] {
   }
   fabric.forEach(c => add(toHex(c.rgb), true))
   for (const hex of [...BUTTON_SWATCHES.map(s => s.hex), ...CANDIDATES]) add(hex, false)
-  return found.map((c, i) => ({ id: `c${i + 1}`, name: colourName(fromHex(c.hex)), ...c }))
+  const names = colourNames(found.map(c => fromHex(c.hex)))
+  return found.map((c, i) => ({ id: `c${i + 1}`, name: names[i], ...c }))
 }
 
 /** Three looks from colour rules alone. */
