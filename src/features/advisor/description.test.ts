@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { DEFAULT_TRIMS } from '@/features/garments/boys-shirt/trims'
 import { allowedWords, cleanHashtags, cleanPattern, supported, withoutClaims } from './claims'
 import {
-  builtInDescription, builtInHashtags, checkedAnswer, colourFamilies, descriptionFacts, fallbackMessage, isListy, lookOf, naturalHashtags, OPENINGS, singleButton,
+  builtInDescription, builtInHashtags, checkedAnswer, brandHashtag, colourFamilies, descriptionFacts, fallbackMessage, isListy, lookOf, naturalHashtags, OPENINGS, singleButton,
   withHashtags, writingProblem,
 } from './description'
 
@@ -127,7 +127,7 @@ describe('description facts and built-in text', () => {
     expect(checked.fallback).toEqual([{ tone: 'simple', problem: 'claims' }])
     expect(checked.simple).toBe(builtInDescription(facts()).simple)
     expect(checked.premium).toBe('A refined gingham shirt from Little Loom.')
-    expect(checked.hashtags).toEqual(['#ginghamshirt'])
+    expect(checked.hashtags).toEqual(['#littleloom', '#ginghamshirt'])
   })
 
   it('replaces an AI text that leaves out the brand', () => {
@@ -173,6 +173,15 @@ describe('description facts and built-in text', () => {
     expect(writingProblem('Meet his new shirt. A button fastens it.', null)).toBe('button')
   })
 
+  it('keeps the brand hashtag whatever its length, spaces removed', () => {
+    const long = facts({ brand: 'The Little Loom Kidswear Company' })
+    expect(builtInHashtags(long)[0]).toBe('#thelittleloomkidswearcompany')
+    const checked = checkedAnswer({ simple: 'A The Little Loom Kidswear Company shirt.', premium: 'The Little Loom Kidswear Company.', hashtags: ['#gingham'] }, long)
+    expect(checked.hashtags).toEqual(['#thelittleloomkidswearcompany', '#gingham'])
+    expect(brandHashtag('Little Loom & Co.')).toBe('#littleloomco')
+    expect(brandHashtag(null)).toBeNull()
+  })
+
   it('keeps hashtags short and natural', () => {
     expect(naturalHashtags(['#abstractprint', '#boysshirt', '#onechestpocket', '#beigeandgreyabstractlineprint', '#twopockets']))
       .toEqual(['#abstractprint', '#boysshirt'])
@@ -180,7 +189,7 @@ describe('description facts and built-in text', () => {
       simple: 'Meet his new Little Loom shirt.', premium: 'A Little Loom classic.',
       hashtags: ['#onechestpocket', '#smallnavyandwhiteginghamcheck', '#gingham', '#kidsfashion'],
     }, facts())
-    expect(checked.hashtags).toEqual(['#gingham', '#kidsfashion'])
+    expect(checked.hashtags).toEqual(['#littleloom', '#gingham', '#kidsfashion'])
     for (const tag of builtInHashtags(facts())) expect(tag.length - 1).toBeLessThanOrEqual(20)
   })
 
