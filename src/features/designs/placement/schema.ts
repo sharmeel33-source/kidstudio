@@ -78,6 +78,9 @@ export const designRowSchema = z.object({
     .default(EXAMPLE_POCKET.height),
   pocket_shift_mm: z.number().int().min(POCKET_LIMITS.shift.min).max(POCKET_LIMITS.shift.max)
     .default(EXAMPLE_POCKET.shift),
+  // the product description, as the user edited it
+  description: z.string().max(2200).nullable().default(null),
+  description_tone: z.enum(['simple', 'premium']).nullable().default(null),
   updated_at: z.string(),
 })
 

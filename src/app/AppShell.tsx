@@ -73,6 +73,13 @@ function Sidebar() {
           </p>
         )}
         <Link
+          to="/settings"
+          className="px-3 py-1 text-xs hover:underline"
+          style={{ color: 'var(--color-text-muted)', fontFamily: 'var(--font-sans)' }}
+        >
+          Settings
+        </Link>
+        <Link
           to="/about"
           className="px-3 py-1 text-xs hover:underline"
           style={{ color: 'var(--color-text-muted)', fontFamily: 'var(--font-sans)' }}

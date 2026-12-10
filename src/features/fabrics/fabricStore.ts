@@ -71,6 +71,8 @@ export async function saveFabric(request: SaveRequest): Promise<void> {
       original_path: originalPath,
       label_path: labelPath,
       edit_settings: request.settings,
+      // a new picture needs a new look at its pattern
+      pattern_description: null,
       ...request.measurements,
     }
 
@@ -99,6 +101,12 @@ export async function saveFabricDetails(id: string, changes: Partial<FabricDetai
   const { error } = await supabase.from('fabrics')
     .update({ ...changes, updated_at: new Date().toISOString() } as never)
     .eq('id', id)
+  if (error) throw error
+}
+
+/** Saves the AI's description of how the fabric's pattern looks. */
+export async function savePatternDescription(id: string, words: string): Promise<void> {
+  const { error } = await supabase.from('fabrics').update({ pattern_description: words } as never).eq('id', id)
   if (error) throw error
 }
 

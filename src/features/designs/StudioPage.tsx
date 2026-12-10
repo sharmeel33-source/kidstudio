@@ -38,6 +38,8 @@ import ShirtTab from './studio/ShirtTab'
 import PlacementEditor from './studio/PlacementEditor'
 import LogoPickerDialog from './studio/LogoPickerDialog'
 import AdviceTab from '@/features/advisor/AdviceTab'
+import DescriptionTab from '@/features/advisor/DescriptionTab'
+import type { Tone } from '@/features/advisor/description'
 import ColourAdvisor from '@/features/advisor/ColourAdvisor'
 import FabricAdvisor from '@/features/advisor/FabricAdvisor'
 import { sameLook, withLook, withMainColour, type Look } from '@/features/advisor/looks'
@@ -54,9 +56,15 @@ interface Draft {
   shirt: ShirtSelection
   placements: Placement[]
   trims: Trims
+  /** the product description, as edited ('' = none) */
+  description: string
+  descriptionTone: Tone | null
 }
 
-const NEW_DRAFT: Draft = { name: '', fabricId: undefined, shirt: DEFAULT_SELECTION, placements: [], trims: DEFAULT_TRIMS }
+const NEW_DRAFT: Draft = {
+  name: '', fabricId: undefined, shirt: DEFAULT_SELECTION, placements: [], trims: DEFAULT_TRIMS,
+  description: '', descriptionTone: null,
+}
 
 const toDraft = (row: DesignRow): Draft => ({
   name: row.name,
@@ -64,6 +72,8 @@ const toDraft = (row: DesignRow): Draft => ({
   shirt: { sleeve: row.sleeve, collar: row.collar },
   placements: row.placements,
   trims: trimsOf(row),
+  description: row.description ?? '',
+  descriptionTone: row.description_tone,
 })
 
 /** sent by the fabric advisor's "Try on the shirt" */
@@ -135,7 +145,7 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
   const [draft, setDraft] = useState(initial)
   const [saved, setSaved] = useState(() => JSON.stringify(initial))
   const [saving, setSaving] = useState(false)
-  const [tab, setTab] = useState<'shirt' | 'logos' | 'advice'>('shirt')
+  const [tab, setTab] = useState<'shirt' | 'logos' | 'advice' | 'describe'>('shirt')
   const [selectedId, setSelectedId] = useState<string | null>(initial.placements[0]?.id ?? null)
   const [picking, setPicking] = useState(false)
   const [focus, setFocus] = useState<ViewFocus | null>(null)
@@ -369,6 +379,8 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
         collar: next.shirt.collar,
         placements: next.placements,
         ...trimColumns(next.trims),
+        description: next.description.trim() || null,
+        description_tone: next.description.trim() ? next.descriptionTone : null,
         thumbnail: captureRef.current?.() ?? null,
       }
       const row = await saveDesign(user.id, designId, input)
@@ -451,7 +463,7 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
 
         <div className="flex flex-col gap-4 px-4 pb-6 sm:px-8 lg:h-[calc(100dvh-6rem)] lg:w-80 lg:shrink-0 lg:overflow-y-auto lg:px-0 lg:pr-4">
           <div className="flex shrink-0 gap-1 rounded-full bg-surface-muted p-1" role="tablist">
-            {(['shirt', 'logos', 'advice'] as const).map(t => (
+            {(['shirt', 'logos', 'advice', 'describe'] as const).map(t => (
               <button
                 key={t}
                 type="button"
@@ -463,7 +475,7 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
                   tab === t ? 'bg-surface text-text shadow-sm' : 'text-text-muted',
                 )}
               >
-                {t === 'shirt' ? 'Shirt' : t === 'advice' ? 'Advice'
+                {t === 'shirt' ? 'Shirt' : t === 'advice' ? 'Advice' : t === 'describe' ? 'Describe'
                   : `Logos${draft.placements.length ? ` (${draft.placements.length})` : ''}`}
               </button>
             ))}
@@ -481,6 +493,16 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
               onTrims={trims => setDraft(d => ({ ...d, trims }))}
               onLook={lookAtTrim}
               onSuggestColours={() => { setAskColours(true); setTab('advice') }}
+            />
+          ) : tab === 'describe' ? (
+            <DescriptionTab
+              shirt={draft.shirt}
+              trims={draft.trims}
+              fabric={fabric}
+              placements={draft.placements}
+              description={draft.description}
+              tone={draft.descriptionTone}
+              onChange={(description, descriptionTone) => setDraft(d => ({ ...d, description, descriptionTone }))}
             />
           ) : tab === 'advice' ? (
             <div className="flex flex-col gap-4">

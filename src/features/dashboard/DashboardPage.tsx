@@ -119,8 +119,15 @@ export default function DashboardPage() {
         )}
       </section>
 
-      {/* Phones have no sidebar, so the credits link lives here too */}
+      {/* Phones have no sidebar, so these links live here too */}
       <div className="md:hidden mt-8 flex justify-center">
+        <Link
+          to="/settings"
+          className="min-h-[44px] flex items-center px-4 text-sm underline"
+          style={{ color: 'var(--color-text-muted)', fontFamily: 'var(--font-sans)' }}
+        >
+          Settings
+        </Link>
         <Link
           to="/about"
           className="min-h-[44px] flex items-center px-4 text-sm underline"
