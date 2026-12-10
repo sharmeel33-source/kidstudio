@@ -174,13 +174,48 @@ export function isListy(sentence: string): boolean {
   return items >= 4
 }
 
+/**
+ * True if a sentence talks about the shirt's buttons as one button ("a button
+ * fastens the shirt"). A pocket flap's own button is fine.
+ * KEEP IN STEP with the copy in supabase/functions/ai-advisor/index.ts.
+ */
+export function singleButton(sentence: string): boolean {
+  if (/\bflaps?\b/i.test(sentence)) return false
+  return /\b(?:a|an|one|single|the)\s+(?:[\w-]+\s+){0,2}button\b(?![s-]|\s*(?:placket|hole|down|stand))/i.test(sentence)
+}
+
+export const PROBLEMS = ['empty', 'claims', 'list', 'brand', 'button'] as const
+export type Problem = (typeof PROBLEMS)[number]
+
+/** Plain words for why a tone's AI text was replaced. */
+export const PROBLEM_WORDS: Record<Problem, string> = {
+  empty: 'the AI gave no text for it',
+  claims: 'every sentence made a claim your design details do not support',
+  list: 'it listed the features in one long sentence',
+  brand: 'it left out your brand name',
+  button: 'it spoke of a single button instead of the buttons',
+}
+
 /** Why a written description cannot be used as it is, or null if it reads well. */
-export function writingProblem(text: string, brand: string | null): 'empty' | 'list' | 'brand' | null {
+export function writingProblem(text: string, brand: string | null): Problem | null {
   if (!text.trim()) return 'empty'
-  if (text.split(/(?<=[.!?])\s+/).some(isListy)) return 'list'
+  const sentences = text.split(/(?<=[.!?])\s+/)
+  if (sentences.some(isListy)) return 'list'
   if (brand && !text.toLowerCase().includes(brand.toLowerCase())) return 'brand'
+  if (sentences.some(singleButton)) return 'button'
   return null
 }
+
+/** Hashtags in this many letters or fewer read naturally (#abstractprint). */
+export const MAX_HASHTAG = 20
+
+/**
+ * Short, natural hashtags only: no long phrases, and no counts such as
+ * #onechestpocket. Runs after the claims check.
+ * KEEP IN STEP with the copy in supabase/functions/ai-advisor/index.ts.
+ */
+export const naturalHashtags = (tags: string[]) =>
+  tags.filter(tag => tag.length - 1 <= MAX_HASHTAG && !/^#(?:one|two|three|four|single|double|pair)/.test(tag))
 
 /** Hashtags from the facts alone. */
 export function builtInHashtags(facts: DescriptionFacts): string[] {
@@ -188,21 +223,26 @@ export function builtInHashtags(facts: DescriptionFacts): string[] {
   const tags = ['boysshirt', 'boyswear', 'kidswear', 'kidsfashion']
   if (facts.brand && words(facts.brand)) tags.unshift(words(facts.brand))
   const pattern = facts.fabric?.look?.toLowerCase() ?? ''
-  for (const kind of ['gingham', 'check', 'stripe', 'plaid', 'tartan', 'floral', 'print']) {
-    if (pattern.includes(kind)) { tags.push(kind === 'print' ? 'printedshirt' : `${kind}shirt`); break }
-  }
+  const kinds: [string, string][] = [
+    ['gingham', 'gingham'], ['check', 'checkshirt'], ['stripe', 'stripedshirt'], ['plaid', 'plaidshirt'],
+    ['tartan', 'tartan'], ['floral', 'floralprint'], ['abstract', 'abstractprint'], ['print', 'printedshirt'],
+  ]
+  const kind = kinds.find(([word]) => pattern.includes(word))
+  if (kind) tags.push(kind[1])
   const main = facts.fabric?.colour
   if (main) tags.push(`${words(main)}shirt`)
   const method = facts.logos.find(l => l.method)?.method
   const methodTag = Object.values(METHOD_WORDS).find(m => m.made === method)?.tag
   if (methodTag) tags.push(methodTag)
-  return cleanHashtags(tags, allowedWords(facts))
+  return naturalHashtags(cleanHashtags(tags, allowedWords(facts)))
 }
 
 export const descriptionAnswerSchema = z.object({
   simple: z.string(),
   premium: z.string(),
   hashtags: z.array(z.string()),
+  /** why the function blanked a tone, if it did */
+  problems: z.record(z.string(), z.string()).optional(),
 })
 export type DescriptionAnswer = z.infer<typeof descriptionAnswerSchema>
 
@@ -210,23 +250,41 @@ export type DescriptionAnswer = z.infer<typeof descriptionAnswerSchema>
  * The AI's answer, checked again in the app. A tone with nothing left after the
  * checks gets the built-in text instead.
  */
-export function checkedAnswer(answer: DescriptionAnswer, facts: DescriptionFacts): DescriptionAnswer & { fallback: Tone[] } {
+export function checkedAnswer(
+  answer: DescriptionAnswer,
+  facts: DescriptionFacts,
+): Omit<DescriptionAnswer, 'problems'> & { fallback: { tone: Tone; problem: Problem }[] } {
   const allowed = allowedWords(facts)
   const builtIn = builtInDescription(facts)
-  const fallback: Tone[] = []
+  const fallback: { tone: Tone; problem: Problem }[] = []
   const tone = (t: Tone) => {
     const kept = withoutClaims(answer[t], allowed).slice(0, 600)
-    if (!writingProblem(kept, facts.brand)) return kept
-    fallback.push(t)
+    let problem = writingProblem(kept, facts.brand)
+    if (!problem) return kept
+    if (problem === 'empty') {
+      // the function's own reason, or: there was text, but all of it made claims
+      const told = answer.problems?.[t]
+      problem = PROBLEMS.find(p => p === told) ?? (answer[t].trim() ? 'claims' : 'empty')
+    }
+    fallback.push({ tone: t, problem })
     return builtIn[t]
   }
-  const hashtags = cleanHashtags(answer.hashtags, allowed)
+  const hashtags = naturalHashtags(cleanHashtags(answer.hashtags, allowed))
   return {
     simple: tone('simple'),
     premium: tone('premium'),
     hashtags: hashtags.length ? hashtags : builtInHashtags(facts),
     fallback,
   }
+}
+
+/** "The Premium text was replaced with the built-in one because it left out your brand name." */
+export function fallbackMessage(fallback: { tone: Tone; problem: Problem }[]): string | null {
+  if (!fallback.length) return null
+  return fallback
+    .map(({ tone, problem }) =>
+      `The AI’s ${TONE_LABELS[tone]} text was replaced with the built-in one because ${PROBLEM_WORDS[problem]}.`)
+    .join(' ')
 }
 
 /** The text that goes in the box: the description, then the hashtags. */

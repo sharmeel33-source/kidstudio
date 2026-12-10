@@ -15,7 +15,7 @@ import AiConsentDialog from './AiConsentDialog'
 import PatternWordsField from './PatternWordsField'
 import { colourName, colourNames, fromHex } from './colour'
 import {
-  builtInDescription, builtInHashtags, checkedAnswer, descriptionAnswerSchema, descriptionFacts,
+  builtInDescription, builtInHashtags, checkedAnswer, descriptionAnswerSchema, descriptionFacts, fallbackMessage,
   MAX_DESCRIPTION, TONE_LABELS, TONES, withHashtags, type Tone,
 } from './description'
 import { patternWords, savedPattern } from './patternWords'
@@ -79,9 +79,7 @@ export default function DescriptionTab({ shirt, trims, fabric, placements, descr
       }
       const checked = checkedAnswer(reply.result, facts)
       setSuggestion({ texts: { simple: checked.simple, premium: checked.premium }, hashtags: checked.hashtags, fromAi: true })
-      if (checked.fallback.length) {
-        setMessage('Part of the AI’s answer made unsupported claims, read like a list, or left out your brand, so the built-in description is shown for that tone.')
-      }
+      setMessage(fallbackMessage(checked.fallback))
     } finally {
       setThinking(false)
     }
