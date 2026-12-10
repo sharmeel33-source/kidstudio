@@ -39,10 +39,14 @@ export interface DescriptionFacts {
   collar: string
   fabric: {
     plain: boolean
-    /** what the pattern looks like, from the AI's look at the picture */
-    pattern: string | null
-    /** the main colours, biggest share first */
-    colours: string[]
+    /**
+     * How the cloth looks, as one phrase with at most two colour words: the
+     * pattern words if known ("small navy gingham check"), else "plain sky
+     * blue" or "beige-and-grey pattern". Never a list of shades.
+     */
+    look: string | null
+    /** the main colour family, for a hashtag */
+    colour: string | null
     /** only when filled in on the fabric */
     composition?: string
     gsm?: string
@@ -72,8 +76,8 @@ export function descriptionFacts(input: {
     collar: `${shirt.collar} collar`,
     fabric: fabric && {
       plain: fabric.is_plain,
-      pattern: fabric.is_plain ? null : pattern,
-      colours: colours.slice(0, 3),
+      look: lookOf(fabric.is_plain, fabric.is_plain ? null : pattern, colours),
+      colour: colourFamilies(colours)[0] ?? null,
       ...(fabric.composition?.trim() && { composition: fabric.composition.trim() }),
       ...(fabric.gsm?.trim() && { gsm: fabric.gsm.trim() }),
     },
@@ -90,19 +94,34 @@ export function descriptionFacts(input: {
   }
 }
 
+/** "Light grey", "Mid grey 2" → "grey": shades of one colour count once. */
+const family = (name: string) =>
+  name.toLowerCase().replace(/\s+\d+$/, '').replace(/^(?:(?:very|light|pale|dark|mid|deep)\s+)+/, '')
+
+/** The distinct colour families, biggest share first. */
+export function colourFamilies(names: string[]): string[] {
+  return [...new Set(names.map(family).filter(Boolean))]
+}
+
+/** One phrase for the cloth, with no more than two colour words. */
+export function lookOf(plain: boolean, pattern: string | null, colours: string[]): string | null {
+  if (pattern) return pattern
+  if (!colours.length) return null
+  if (plain) return `plain ${colours[0].toLowerCase().replace(/\s+\d+$/, '')}`
+  const [first, second] = colourFamilies(colours)
+  return second ? `${first}-and-${second} pattern` : `tonal ${first} pattern`
+}
+
 const and = (items: string[]) =>
   items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
 
-const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+/** A steady choice: the same design always gets the same opening line. */
+const pick = <T,>(options: readonly T[], seed: string) =>
+  options[[...seed].reduce((sum, c) => sum + c.charCodeAt(0), 0) % options.length]
 
-/** "navy and white gingham check" or "plain sky blue". */
-function cloth(facts: DescriptionFacts): string | null {
-  const fabric = facts.fabric
-  if (!fabric) return null
-  if (fabric.pattern) return fabric.pattern
-  const colours = and(fabric.colours.slice(0, fabric.plain ? 1 : 2).map(c => c.toLowerCase()))
-  if (!colours) return null
-  return fabric.plain ? `plain ${colours}` : `${colours} patterned fabric`
+export const OPENINGS: Record<Tone, readonly string[]> = {
+  simple: ['Meet his new favourite shirt.', 'Smart looks, made easy.', 'Ready for every little adventure.'],
+  premium: ['Quiet elegance, in miniature.', 'Effortless polish, made small.', 'A modern classic, made for him.'],
 }
 
 function logoLine(facts: DescriptionFacts, premium: boolean): string | null {
@@ -110,28 +129,32 @@ function logoLine(facts: DescriptionFacts, premium: boolean): string | null {
   if (!logo) return null
   const who = facts.brand ? `${facts.brand} logo` : 'logo'
   const where = logo.position === 'custom' ? '' : ` on the ${logo.position}`
-  if (logo.method === 'woven patch') return `${premium ? 'Finished with a' : 'A'} woven ${who} patch${where}.`
-  return `${premium ? 'Finished with an' : 'With an'} ${logo.method ?? ''} ${who}${where}.`.replace(/\s+/g, ' ')
-    .replace(/\ban ([^aeiou])/i, 'a $1')
+  const thing = logo.method === 'woven patch' ? `woven ${who} patch` : `${logo.method ? `${logo.method} ` : ''}${who}`
+  const article = /^[aeiou]/i.test(thing) ? 'An' : 'A'
+  return premium
+    ? `${article} ${thing}${where} adds a signature finish.`
+    : `${article} ${thing}${where} completes the look.`
 }
 
-/** The built-in descriptions: plain sentences from the facts alone. */
+/** The built-in descriptions: an opening line, then the details woven in. */
 export function builtInDescription(facts: DescriptionFacts): Record<Tone, string> {
-  const fabric = cloth(facts)
-  const brand = facts.brand ? `${facts.brand} ` : ''
+  const look = facts.fabric?.look ?? null
+  const shirt = `${facts.brand ? `${facts.brand} ` : ''}${facts.garment}`
   const pockets = facts.pockets === 'no pockets' ? null : facts.pockets
-  const buttons = facts.buttons && `${facts.buttons.finish} ${facts.buttons.colour} buttons`
+  const buttons = facts.buttons && `${facts.buttons.colour} ${facts.buttons.finish} buttons`
+  const seed = JSON.stringify(facts)
 
   const simple = [
-    `${capital(`${brand}${facts.garment}`)}${fabric ? ` in ${fabric}` : ''}.`,
-    `${capital(facts.sleeves)} and a ${facts.collar}${pockets ? `, with ${pockets}` : ''}.`,
-    buttons && `${capital(buttons)}.`,
+    pick(OPENINGS.simple, seed),
+    `This ${shirt}${look ? ` comes in ${look}` : ''}, with ${and([
+      facts.sleeves, `a ${facts.collar}`, ...(pockets ? [pockets] : []), ...(buttons ? [buttons] : []),
+    ])}.`,
     logoLine(facts, false),
   ]
   const premium = [
-    `A smart ${facts.garment}${facts.brand ? ` from ${facts.brand}` : ''}${fabric ? `, cut in ${fabric}` : ''}.`,
-    `Designed with ${facts.sleeves}, a ${facts.collar}${pockets ? ` and ${pockets}` : ''}.`,
-    buttons && `Fastened with ${buttons}.`,
+    pick(OPENINGS.premium, seed),
+    `${look ? `Cut in ${look}, this` : 'This'} ${shirt} pairs a ${facts.collar} with ${facts.sleeves}${
+      pockets ? ` and ${pockets}` : ''}${buttons ? `, fastened with ${buttons}` : ''}.`,
     logoLine(facts, true),
   ]
   const allowed = allowedWords(facts)
@@ -144,11 +167,11 @@ export function builtInHashtags(facts: DescriptionFacts): string[] {
   const words = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, '')
   const tags = ['boysshirt', 'boyswear', 'kidswear', 'kidsfashion']
   if (facts.brand && words(facts.brand)) tags.unshift(words(facts.brand))
-  const pattern = facts.fabric?.pattern?.toLowerCase() ?? ''
+  const pattern = facts.fabric?.look?.toLowerCase() ?? ''
   for (const kind of ['gingham', 'check', 'stripe', 'plaid', 'tartan', 'floral', 'print']) {
     if (pattern.includes(kind)) { tags.push(kind === 'print' ? 'printedshirt' : `${kind}shirt`); break }
   }
-  const main = facts.fabric?.colours[0]
+  const main = facts.fabric?.colour
   if (main) tags.push(`${words(main)}shirt`)
   const method = facts.logos.find(l => l.method)?.method
   const methodTag = Object.values(METHOD_WORDS).find(m => m.made === method)?.tag

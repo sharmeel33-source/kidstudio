@@ -134,7 +134,7 @@ so new garments can be added without touching existing ones.
 - [x] Phase 3 — 3D shirt viewer with real fabric texture at correct scale
 - [x] Phase 4 — Shirt configuration + logo placement on 3D (drag, resize, cm readout, placement standards, production-method visuals)
 - [ ] Phase 5 — AI logo advisor (rules engine + Gemini via Edge Function, approve flow).
-      Logo advisor and "Ready for factory?" done; remaining AI features are "Stage 2" (section 9)
+      Stage 2 AI features done (section 9); only the "Ask KIDSTUDIO" chat is left (skipped for now)
 - [ ] Phase 6 — Size chart engine (9 sizes, grading, validation, versions, cm/inch, compare)
 - [ ] Phase 7 — Technical drawings, BOM, colorways, tech pack PDF, sharing
 - [ ] Phase 8 — Design library + statuses, polish, testing with the real user
@@ -153,10 +153,11 @@ Update the checkboxes in this file when a phase is complete.
 
 ## 9. Current state (December 2026)
 
-Phases 0-4 are done. Phase 5 is part done. Stage 1 (buttons and pockets) is DONE and
+Phases 0-4 are done. Phase 5 is done except the skipped chat. Stage 1 (buttons and pockets) is DONE and
 tested by me (9 Dec 2026). Stage 2 Features 1-3 are DONE and tested by me (9 Dec 2026).
-Feature 4 is DONE and tested by me (10 Dec 2026). Feature 5 is BUILT (10 Dec 2026),
-awaiting SQL (`supabase/stage2-description.sql`), function redeploy and my test. Checks: `npm run build` and `npm test`. Don't start the dev
+STAGE 2 IS COMPLETE (Features 1-5 tested by me, 10 Dec 2026; chat skipped for now).
+NEXT: ask me which phase/task comes next
+(Phase 6 size chart needs my real size chart; public-app protection is also pending). Checks: `npm run build` and `npm test`. Don't start the dev
 server. Commit and push after each feature.
 
 ### Done in Stage 1
@@ -193,11 +194,13 @@ DONE and tested (9 Dec 2026). No SQL was needed for any of them.
    confirmed (always warn), pocket on a non-plain fabric (pattern matching), and pocket
    size/position not set (FAIL whenever there are pockets). Logo crossing a pocket was
    already checked per logo. Topstitching blending in is not flagged (tone-on-tone is normal).
-
-BUILT, awaiting test
-5. Product description writer (studio "Describe" tab; `kind: 'description'`;
+5. DONE and tested 10 Dec 2026 (writing polished the same day): Product description writer (studio "Describe" tab; `kind: 'description'`;
    `src/features/advisor/description.ts`, `DescriptionTab.tsx`). Simple and Premium tones
-   from one request, hashtags (on by default), "Use this"/"Replace my text", editable box,
+   from one request: a short catchy opening line (no claims), then 1-2 sentences weaving in
+   cloth, collar, sleeves, pockets, buttons and logo method. The cloth is ONE "look"
+   phrase with at most two colour words: the pattern words if known, else "plain sky blue"
+   or "beige-and-grey pattern" (shades of one colour merged, never a list of palette
+   names). Hashtags (on by default), "Use this"/"Replace my text", editable box,
    Copy, saved in `designs.description` / `description_tone`. Built-in text without AI.
    Only design data is sent (no fabric name, supplier, refs, sizes or pictures).
    - Claims filter `claims.ts` (copy in the function: keep both in step) drops any

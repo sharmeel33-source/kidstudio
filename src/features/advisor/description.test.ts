@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_TRIMS } from '@/features/garments/boys-shirt/trims'
 import { allowedWords, cleanHashtags, cleanPattern, supported, withoutClaims } from './claims'
-import { builtInDescription, builtInHashtags, checkedAnswer, descriptionFacts, withHashtags } from './description'
+import {
+  builtInDescription, builtInHashtags, checkedAnswer, colourFamilies, descriptionFacts, lookOf, OPENINGS, withHashtags,
+} from './description'
 
 const none = new Set<string>()
 
@@ -67,7 +69,7 @@ describe('description facts and built-in text', () => {
     const f = facts()
     expect(f.brand).toBe('Little Loom')
     expect(f.pockets).toBe('one chest pocket with a flap and button')
-    expect(f.fabric).toEqual({ plain: false, pattern: 'small navy-and-white gingham check', colours: ['Navy', 'Off-white'] })
+    expect(f.fabric).toEqual({ plain: false, look: 'small navy-and-white gingham check', colour: 'navy' })
     expect(f.buttons).toEqual({ colour: 'navy', finish: 'pearl' })
     expect(f.logos).toEqual([{ method: 'embroidered', position: 'left chest' }])
     expect(JSON.stringify(f)).not.toMatch(/\d/)
@@ -80,16 +82,29 @@ describe('description facts and built-in text', () => {
     expect(builtInDescription(f).simple).not.toMatch(/Little Loom/)
   })
 
-  it('writes both tones from the facts', () => {
+  it('writes an opening line, then the details woven in', () => {
     const { simple, premium } = builtInDescription(facts())
-    expect(simple).toBe('Little Loom boys’ shirt in small navy-and-white gingham check. Half sleeves and a mandarin collar, with one chest pocket with a flap and button. Pearl navy buttons. With an embroidered Little Loom logo on the left chest.')
-    expect(premium).toMatch(/^A smart boys’ shirt from Little Loom, cut in small navy-and-white gingham check\./)
+    expect(simple.split('. ')[0]).not.toMatch(/shirt in|sleeve|collar/)
+    expect(simple).toContain('This Little Loom boys’ shirt comes in small navy-and-white gingham check, with half sleeves, a mandarin collar, one chest pocket with a flap and button and navy pearl buttons.')
+    expect(simple).toMatch(/An embroidered Little Loom logo on the left chest completes the look\.$/)
+    expect(premium).toContain('Cut in small navy-and-white gingham check, this Little Loom boys’ shirt pairs a mandarin collar with half sleeves and one chest pocket with a flap and button, fastened with navy pearl buttons.')
+    expect(premium).toMatch(/adds a signature finish\.$/)
+    expect(builtInDescription(facts())).toEqual({ simple, premium }) // always the same for one design
   })
 
-  it('describes plain fabric by its colour', () => {
-    const f = facts({ fabric: { is_plain: true, composition: null, gsm: null }, colours: ['Sky blue'] })
-    expect(f.fabric?.pattern).toBeNull()
-    expect(builtInDescription(f).simple).toMatch(/in plain sky blue\./)
+  it('describes the cloth with at most two colour words', () => {
+    expect(colourFamilies(['Grey', 'Mid grey', 'Light grey', 'Pale grey 2'])).toEqual(['grey'])
+    expect(lookOf(false, null, ['Grey', 'Mid grey', 'Light grey'])).toBe('tonal grey pattern')
+    expect(lookOf(false, null, ['Beige', 'Light grey', 'Grey'])).toBe('beige-and-grey pattern')
+    expect(lookOf(true, null, ['Sky blue', 'White'])).toBe('plain sky blue')
+    // the pattern words win, so the colours never contradict them
+    expect(lookOf(false, 'muted beige-and-grey abstract print', ['Navy'])).toBe('muted beige-and-grey abstract print')
+    const plain = facts({ fabric: { is_plain: true, composition: null, gsm: null }, colours: ['Sky blue'] })
+    expect(builtInDescription(plain).simple).toContain('comes in plain sky blue,')
+  })
+
+  it('has no claims in any built-in opening line', () => {
+    for (const line of [...OPENINGS.simple, ...OPENINGS.premium]) expect(supported(line, none), line).toBe(true)
   })
 
   it('makes hashtags from the facts', () => {
