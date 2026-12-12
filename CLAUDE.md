@@ -167,7 +167,11 @@ pushed. DONE and tested (10 Dec 2026): 6a SQL + pure logic, 6b chart page (`/siz
 "Choose a size chart"/"Switch" buttons in Ready for factory?, pocket ❌ clears only when the
 linked approved chart has all four pocket points in every size, placement standards panel on
 the chart page (sizes matched by identical name only; `sizing/link.ts`, `StandardsPanel.tsx`).
-NEXT: 6e AI chart photo reader (redeploy needed). See "Size charts" below. Checks: `npm run build` and `npm test`. Don't start the dev
+NEXT: 6e AI chart photo reader (redeploy needed).
+INTERRUPT (12 Dec 2026): fabric upload fixes for real multi-colour plaids, in stages A-D, each
+tested by me. A built (lighting keeps colours + Before/After, size sanity warnings, no silent
+10 cm ruler default, thin logo border-line cleanup); B photo quality check, C plaid
+bands (show me C's plan first), D AI pattern guide (redeploy) still to do. See "Size charts" below. Checks: `npm run build` and `npm test`. Don't start the dev
 server. Commit and push after each feature.
 
 ### Done in Stage 1

@@ -9,7 +9,7 @@ import { encodeUnder, loadPhoto, MAX_TILE_BYTES, nextPaint, rasterToCanvas, type
 import { downloadFabricFile, saveErrorMessage, saveFabric } from '../fabricStore'
 import { makePlane, type Quad } from '../processing/geometry'
 import { clampPattern, detectPattern, plainCrop, renderOverview, type Pattern } from '../processing/pattern'
-import { repeatAspect, resolveRepeatCm } from '../processing/scale'
+import { repeatAspect, resolveRepeatCm, sizeWarnings } from '../processing/scale'
 import { buildTile, snapToRepeats } from '../processing/tile'
 import { analyseStructure, applyColours, cleanRepeats, renderClean, type Structure } from '../processing/structure'
 import CornersStep from './CornersStep'
@@ -235,6 +235,13 @@ export default function FabricEditor({ fabric, onClose, onSaved }: Props) {
       ? `Real size of one tile: ${(tileRepeats.x * repeatCm.width).toFixed(1)} × ${(tileRepeats.y * repeatCm.height).toFixed(1)} cm.`
       : 'Scale is an example only until you add a size.'
 
+  const sizeNotes = pattern?.plain ? [] : sizeWarnings(
+    repeatCm,
+    repeatCm && tileRepeats
+      ? { widthCm: tileRepeats.x * repeatCm.width, heightCm: tileRepeats.y * repeatCm.height }
+      : null,
+  )
+
   return (
     <Dialog open onOpenChange={open => { if (!open && !busy) onClose() }}>
       <DialogContent
@@ -295,7 +302,7 @@ export default function FabricEditor({ fabric, onClose, onSaved }: Props) {
           <PreviewStep photo={photo.raster} plane={plane} structure={ready.structure}
             snapped={ready.snapped} aspect={aspect} mode={mode} suggested={suggested}
             onMode={setPickedMode} colours={colours} onColours={setColours}
-            sizeText={sizeText} evenLight={evenLight} onEvenLight={setEvenLight}
+            sizeText={sizeText} sizeNotes={sizeNotes} evenLight={evenLight} onEvenLight={setEvenLight}
             onBack={() => setStep(pattern.plain ? 'repeat' : 'size')}
             onNext={() => setStep('details')} />
         )}

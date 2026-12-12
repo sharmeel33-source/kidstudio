@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import type { SizeForm } from '../schema'
-import { EXAMPLE_REPEAT_CM, type RepeatCm } from '../processing/scale'
+import { EXAMPLE_REPEAT_CM, sizeWarnings, type RepeatCm } from '../processing/scale'
 import PhotoStage from './PhotoStage'
 import DragHandle from './DragHandle'
 import { Check, Field, Hint, StepButtons, inputClass, inputStyle } from './controls'
@@ -67,6 +67,7 @@ export default function SizeStep({ image, form, onChange, repeat, onBack, onNext
           <div className="flex items-end gap-3">
             <Field label="Distance between the marks (cm)">
               <input type="text" inputMode="decimal" className={inputClass} style={inputStyle}
+                placeholder="Type it, e.g. 10"
                 value={form.rulerCm} onChange={e => set({ rulerCm: e.target.value })} />
             </Field>
             <Button type="button" variant="outline" onClick={() => set({ marks: [] })}>Clear</Button>
@@ -93,6 +94,12 @@ export default function SizeStep({ image, form, onChange, repeat, onBack, onNext
         </>
       )}
 
+      {form.method === 'ruler' && form.marks.length === 2 && !form.rulerCm.trim() && (
+        <Hint>Type the real distance between the two marks, in cm. No size is used until you do.</Hint>
+      )}
+      {sizeWarnings(repeat, null).map(text => (
+        <p key={text} role="alert" className="rounded-xl bg-accent-soft px-3 py-2 text-sm text-text">⚠️ {text}</p>
+      ))}
       <Hint>
         {repeat
           ? `One repeat = ${repeat.width.toFixed(2)} × ${repeat.height.toFixed(2)} cm.`

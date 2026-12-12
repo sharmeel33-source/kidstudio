@@ -1,3 +1,4 @@
+import { clearEdgeStrips } from './logoCleanup'
 export interface BgColor { r: number; g: number; b: number }
 
 /**
@@ -169,6 +170,7 @@ export function removeBackground(
     }
   }
 
+  clearEdgeStrips(data, width, height)
   ctx.putImageData(imageData, 0, 0)
   return canvas
 }
