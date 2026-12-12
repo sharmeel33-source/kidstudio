@@ -13,6 +13,30 @@ export const SQUARE_TOLERANCE = 0.1
 export const EXAMPLE_REPEAT_CM = 1
 export const EXAMPLE_PLAIN_CM = 10
 
+/** One repeat outside this range is probably a typing or ruler mistake, not real cloth. */
+export const REPEAT_WARN_MAX_CM = 30
+export const REPEAT_WARN_MIN_CM = 0.3
+/** A saved tile bigger than this (either side) is unusual for shirt fabric. */
+export const TILE_WARN_MAX_CM = 100
+
+/** Plain-words warnings about a size; empty when it looks reasonable. Never changes the size. */
+export function sizeWarnings(repeat: RepeatCm | null, tile: { widthCm: number; heightCm: number } | null): string[] {
+  const out: string[] = []
+  if (repeat) {
+    const big = Math.max(repeat.width, repeat.height)
+    const small = Math.min(repeat.width, repeat.height)
+    if (big > REPEAT_WARN_MAX_CM) {
+      out.push(`One repeat is ${big.toFixed(1)} cm, which is very large for shirt fabric. Check the number is in cm (not mm), and that the ruler marks sit on the right marks.`)
+    } else if (small < REPEAT_WARN_MIN_CM) {
+      out.push(`One repeat is only ${small.toFixed(2)} cm, which is very small. Check the number is in cm (not inches), and that the ruler marks sit on the right marks.`)
+    }
+  }
+  if (tile && Math.max(tile.widthCm, tile.heightCm) > TILE_WARN_MAX_CM) {
+    out.push(`The saved tile would be ${tile.widthCm.toFixed(0)} × ${tile.heightCm.toFixed(0)} cm, far bigger than usual. The size of one repeat is probably wrong.`)
+  }
+  return out
+}
+
 export interface RulerMarks {
   a: Point // fractions of the photo
   b: Point

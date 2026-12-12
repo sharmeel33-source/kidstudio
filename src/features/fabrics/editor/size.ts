@@ -2,7 +2,7 @@ import type { SizeForm } from '../schema'
 import type { SizeInput } from '../processing/scale'
 
 export const EMPTY_SIZE: SizeForm = {
-  method: 'typed', marks: [], rulerCm: '10', widthCm: '', heightCm: '', differentHeight: false,
+  method: 'typed', marks: [], rulerCm: '', widthCm: '', heightCm: '', differentHeight: false,
 }
 
 const number = (text: string) => {

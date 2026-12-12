@@ -3,7 +3,7 @@ import {
   applyMatrix, homography, makePlane, rectangleAspect, type Point, type Quad, type Raster,
 } from './geometry.ts'
 import { detectPattern, suggestCrop } from './pattern.ts'
-import { resolveRepeatCm, tileSizeCm } from './scale.ts'
+import { resolveRepeatCm, sizeWarnings, tileSizeCm } from './scale.ts'
 import { analyseStructure, cleanRepeats, renderClean } from './structure.ts'
 import { buildTile, snapToRepeats } from './tile.ts'
 
@@ -267,5 +267,20 @@ describe('real-world scale', () => {
   it('marks the 1 cm per repeat stand-in as an example', () => {
     expect(tileSizeCm({ ...base, repeats_x: 7 }))
       .toEqual({ widthCm: 7, heightCm: null, isExample: true })
+  })
+})
+
+describe('size sanity warnings', () => {
+  it('stays quiet for a normal size and for no size', () => {
+    expect(sizeWarnings({ width: 12, height: 12 }, { widthCm: 48, heightCm: 48 })).toEqual([])
+    expect(sizeWarnings(null, null)).toEqual([])
+  })
+  it('warns on a repeat over 30 cm or under 0.3 cm, without changing it', () => {
+    expect(sizeWarnings({ width: 31, height: 31 }, null)).toHaveLength(1)
+    expect(sizeWarnings({ width: 0.2, height: 0.2 }, null)).toHaveLength(1)
+    expect(sizeWarnings({ width: 30, height: 30 }, null)).toEqual([])
+  })
+  it('warns when the saved tile is over 100 cm', () => {
+    expect(sizeWarnings({ width: 25, height: 25 }, { widthCm: 100, heightCm: 200 })).toHaveLength(1)
   })
 })

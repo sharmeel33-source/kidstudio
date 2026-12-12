@@ -1,5 +1,6 @@
 /** Loads logo artwork for the 3D shirt, trimmed to the visible design. */
 import { useEffect, useState } from 'react'
+import { clearEdgeStrips } from '@/lib/logoCleanup'
 import type { LogoWithUrl } from '@/types/database'
 
 export interface LogoArt {
@@ -60,7 +61,10 @@ async function loadArt(url: string): Promise<LogoArt> {
   const context = full.getContext('2d', { willReadFrequently: true })!
   context.drawImage(image, 0, 0, full.width, full.height)
 
-  const bounds = trimBounds(context.getImageData(0, 0, full.width, full.height).data, full.width, full.height)
+  // logos saved earlier may still carry a thin border line from background removal
+  const picture = context.getImageData(0, 0, full.width, full.height)
+  if (clearEdgeStrips(picture.data, full.width, full.height)) context.putImageData(picture, 0, 0)
+  const bounds = trimBounds(picture.data, full.width, full.height)
   if (!bounds) throw new Error('The logo picture is empty.')
 
   const canvas = document.createElement('canvas')

@@ -34,3 +34,7 @@ dist-ssr
 # old pocket preview renders
 model-source/previews/pocket-tiles/
 model-source/previews/pockets.html
+
+# real fabric test photos: kept on this computer only
+model-source/*-test.jpg*
+model-source/*-test.JPG
