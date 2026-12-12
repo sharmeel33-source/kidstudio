@@ -5,6 +5,7 @@ import { dbErrorMessage } from '@/lib/dbErrors'
 import {
   chartRowSchema, emptyChart, versionRowSchema, type ChartContent, type ChartRow, type ChartStatus, type VersionRow,
 } from './schema'
+import type { ApprovedVersion } from './link'
 import { draftFrom } from './versions'
 
 export interface ChartSummary extends ChartRow {
@@ -47,6 +48,35 @@ export function useSizeCharts() {
 
   useEffect(() => { refetch() }, [refetch])
   return { charts, loading, error, refetch }
+}
+
+/** Every approved version of the user's charts, for linking designs. */
+export function useApprovedVersions() {
+  const [versions, setVersions] = useState<ApprovedVersion[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  const refetch = useCallback(async () => {
+    setError(null)
+    const { data, error } = await supabase
+      .from('size_chart_versions')
+      .select('*, chart:size_charts(name, garment_type)')
+      .eq('status', 'approved')
+    if (error) {
+      setError(dbErrorMessage(error, 'Could not load your size charts.'))
+    } else {
+      setVersions((data ?? []).flatMap(row => {
+        const version = versionRowSchema.safeParse(row)
+        const chart = (row as { chart?: { name?: string; garment_type?: string } | null }).chart
+        if (!version.success || !chart?.name || chart.garment_type !== 'boys-shirt') return []
+        return [{ ...version.data, chartName: chart.name }]
+      }))
+    }
+    setLoading(false)
+  }, [])
+
+  useEffect(() => { refetch() }, [refetch])
+  return { versions, loading, error, refetch }
 }
 
 /** A new named chart with an empty version 1 draft. Returns the chart's id. */

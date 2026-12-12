@@ -44,6 +44,9 @@ import ColourAdvisor from '@/features/advisor/ColourAdvisor'
 import FabricAdvisor from '@/features/advisor/FabricAdvisor'
 import { sameLook, withLook, withMainColour, type Look } from '@/features/advisor/looks'
 import { logoColours } from '@/features/advisor/pictures'
+import type { PocketChart } from '@/features/advisor/rules'
+import { useApprovedVersions } from '@/features/sizing/chartStore'
+import { linkStatus, pocketPointsMissing, versionLabel } from '@/features/sizing/link'
 import { shirtStyleSchema, withStyle, type ShirtStyle } from '@/features/advisor/fabric'
 import LogoAdvisor from '@/features/advisor/LogoAdvisor'
 import type { OptionChanges } from '@/features/advisor/options'
@@ -59,11 +62,13 @@ interface Draft {
   /** the product description, as edited ('' = none) */
   description: string
   descriptionTone: Tone | null
+  /** the approved size chart version this design uses */
+  sizeChartVersionId: string | null
 }
 
 const NEW_DRAFT: Draft = {
   name: '', fabricId: undefined, shirt: DEFAULT_SELECTION, placements: [], trims: DEFAULT_TRIMS,
-  description: '', descriptionTone: null,
+  description: '', descriptionTone: null, sizeChartVersionId: null,
 }
 
 const toDraft = (row: DesignRow): Draft => ({
@@ -74,6 +79,7 @@ const toDraft = (row: DesignRow): Draft => ({
   trims: trimsOf(row),
   description: row.description ?? '',
   descriptionTone: row.description_tone,
+  sizeChartVersionId: row.size_chart_version_id,
 })
 
 /** sent by the fabric advisor's "Try on the shirt" */
@@ -161,6 +167,14 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
 
   const { frames } = useShirtMeshes(draft.shirt.sleeve, draft.trims)
   const art = useLogoArt(logos, draft.placements.map(p => p.logo_id))
+  const approved = useApprovedVersions()
+  const chartLink = linkStatus(draft.sizeChartVersionId, approved.versions)
+  const linkedChart = approved.versions.find(v => v.id === draft.sizeChartVersionId) ?? null
+  const pocketChart: PocketChart = linkedChart
+    ? { linked: true, label: versionLabel(linkedChart), missing: pocketPointsMissing(linkedChart) }
+    : { linked: false }
+  const chartLoading = approved.loading
+  const chooseChart = (id: string | null) => setDraft(d => ({ ...d, sizeChartVersionId: id }))
 
   const fabricId = draft.fabricId === undefined ? fabrics[0]?.id ?? null : draft.fabricId
   const fabric = fabrics.find(f => f.id === fabricId) ?? null
@@ -381,6 +395,7 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
         ...trimColumns(next.trims),
         description: next.description.trim() || null,
         description_tone: next.description.trim() ? next.descriptionTone : null,
+        size_chart_version_id: next.sizeChartVersionId,
         thumbnail: captureRef.current?.() ?? null,
       }
       const row = await saveDesign(user.id, designId, input)
@@ -493,6 +508,10 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
               onTrims={trims => setDraft(d => ({ ...d, trims }))}
               onLook={lookAtTrim}
               onSuggestColours={() => { setAskColours(true); setTab('advice') }}
+              charts={{
+                versions: approved.versions, loading: approved.loading, error: approved.error,
+                linkedId: draft.sizeChartVersionId, link: chartLink, onChoose: chooseChart,
+              }}
             />
           ) : tab === 'describe' ? (
             <DescriptionTab
@@ -579,6 +598,14 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
                 fabric={fabric}
                 placements={draft.placements}
                 trims={draft.trims}
+                chartLink={chartLoading ? null : chartLink}
+                pocketChart={chartLoading ? null : pocketChart}
+                onChooseChart={() => { setTab('shirt'); requestAnimationFrame(() => document.getElementById('size-chart-picker')?.scrollIntoView({ block: 'center' })) }}
+                onSwitchChart={() => {
+                  if (chartLink.state !== 'newer') return
+                  chooseChart(chartLink.newestId)
+                  toast.success(`Switched to ${chartLink.newestLabel}. Remember to save the design.`)
+                }}
                 logos={logos}
                 artOf={artOf}
                 frames={frames}

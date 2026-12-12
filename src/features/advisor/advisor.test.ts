@@ -11,7 +11,7 @@ import type { Fabric } from '@/types/database'
 import { colourName, colourNames, fromHex, toHex, type ColourShare } from './colour'
 import { mainColours, matchingColours } from './palette'
 import {
-  contrastCheck, fabricChecks, fitChecks, isBusy, methodChecks, standardCheck, trimChecks, verdict,
+  contrastCheck, fabricChecks, fitChecks, isBusy, methodChecks, sizeChartCheck, standardCheck, trimChecks, verdict,
 } from './rules'
 import { DEFAULT_TRIMS, type Trims } from '@/features/garments/boys-shirt/trims'
 
@@ -261,5 +261,38 @@ describe('button and pocket checks', () => {
     expect(one['pocket-size']).toBe('fail')
     expect(one['pocket-pattern']).toBe('warn')
     expect(ids(trimChecks(trims({ pockets: 1 }), plain, white))['pocket-pattern']).toBeUndefined()
+  })
+})
+
+describe('size chart and pocket measurement checks', () => {
+  const plain = { is_plain: true } as Fabric
+  const white = [share('#f4f2ec')]
+  const pockets = { ...DEFAULT_TRIMS, buttonColour: '#1f2a44', pockets: 1 as const }
+  const pocketLevel = (chart?: Parameters<typeof trimChecks>[3]) =>
+    trimChecks(pockets, plain, white, chart).find(c => c.id === 'pocket-size')!
+
+  it('pocket check fails with no linked chart, and offers to choose one', () => {
+    expect(pocketLevel().level).toBe('fail')
+    expect(pocketLevel({ linked: false }).action).toBe('choose-chart')
+  })
+  it('pocket check fails and names what a linked chart lacks', () => {
+    const check = pocketLevel({ linked: true, label: 'Regular · v1', missing: ['Pocket width'] })
+    expect(check.level).toBe('fail')
+    expect(check.detail).toContain('Pocket width')
+  })
+  it('pocket check clears only when the linked chart has every pocket value', () => {
+    expect(pocketLevel({ linked: true, label: 'Regular · v1', missing: [] }).level).toBe('ok')
+  })
+  it('no pockets, no pocket check', () => {
+    expect(trimChecks({ ...pockets, pockets: 0 }, plain, white).some(c => c.id === 'pocket-size')).toBe(false)
+  })
+
+  it('size chart line: fail when none, ok when current, warn + Switch when a newer one exists', () => {
+    expect(sizeChartCheck({ state: 'none' })).toMatchObject({ level: 'fail', action: 'choose-chart' })
+    expect(sizeChartCheck({ state: 'unknown' }).level).toBe('fail')
+    expect(sizeChartCheck({ state: 'current', label: 'A · v1' }).level).toBe('ok')
+    expect(sizeChartCheck({ state: 'newer', label: 'A · v1', newestId: 'x', newestLabel: 'A · v2' }))
+      .toMatchObject({ level: 'warn', action: 'switch-chart' })
+    expect(sizeChartCheck(null).level).toBe('warn')
   })
 })

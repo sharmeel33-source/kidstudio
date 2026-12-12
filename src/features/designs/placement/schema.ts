@@ -81,6 +81,8 @@ export const designRowSchema = z.object({
   // the product description, as the user edited it
   description: z.string().max(2200).nullable().default(null),
   description_tone: z.enum(['simple', 'premium']).nullable().default(null),
+  // the APPROVED size chart version this design uses (null = none chosen)
+  size_chart_version_id: z.string().nullable().default(null),
   updated_at: z.string(),
 })
 
