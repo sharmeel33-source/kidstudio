@@ -22,6 +22,8 @@ import { cellValue, describeTrace } from './grading'
 import GradingDialog from './GradingDialog'
 import IssuesPanel from './IssuesPanel'
 import PasteDialog from './PasteDialog'
+import StandardsPanel from './StandardsPanel'
+import { useStandards } from '@/features/logos/standards/useStandards'
 import PointsEditor from './PointsEditor'
 import { MAX_SIZES, MIN_SIZES, type ChartContent, type ChartRow, type VersionRow } from './schema'
 import { useUnit } from './useUnit'
@@ -44,6 +46,7 @@ export default function SizeChartPage() {
   const [saving, setSaving] = useState(false)
   const [name, setName] = useState('')
   const [unit, setUnit] = useUnit()
+  const standards = useStandards()
   const [selected, setSelected] = useState<{ pointId: string; sizeId: string } | null>(null)
   const [grading, setGradingFor] = useState<string | null>(null)
   const [pasting, setPasting] = useState(false)
@@ -375,6 +378,17 @@ export default function SizeChartPage() {
           onPick={issue => {
             if (issue.pointId && issue.sizeId) setSelected({ pointId: issue.pointId, sizeId: issue.sizeId })
           }}
+        />
+      </Card>
+
+      <Card className="flex flex-col gap-3 p-4">
+        <SectionTitle>Logo placement standards</SectionTitle>
+        <StandardsPanel
+          chart={content}
+          standards={standards.standards}
+          loading={standards.loading}
+          error={standards.error}
+          unit={unit}
         />
       </Card>
 

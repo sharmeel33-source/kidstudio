@@ -12,6 +12,7 @@ import { MIN_STITCH_MM } from '@/features/logos/effects/analyse'
 import type { Standard } from '@/features/logos/standards/schema'
 import { MODEL_BUTTON_HEX, type Trims } from '@/features/garments/boys-shirt/trims'
 import type { Fabric } from '@/types/database'
+import type { ChartLink } from '@/features/sizing/link'
 import { difference, fromHex, type ColourShare } from './colour'
 
 export type Level = 'ok' | 'warn' | 'fail'
@@ -23,6 +24,8 @@ export interface Check {
   detail?: string
   /** a change the user can choose to make */
   fix?: { label: string; width_mm: number }
+  /** a button that goes to the place where the user can fix it */
+  action?: 'choose-chart' | 'switch-chart'
 }
 
 /** Colours closer than this are hard to tell apart on cloth. */
@@ -235,7 +238,12 @@ export function fabricChecks(fabric: Fabric | null): Check[] {
  *
  * @param fabricColours the fabric's main colours, or null while unknown
  */
-export function trimChecks(trims: Trims, fabric: Fabric | null, fabricColours: ColourShare[] | null): Check[] {
+export function trimChecks(
+  trims: Trims,
+  fabric: Fabric | null,
+  fabricColours: ColourShare[] | null,
+  chart: PocketChart = { linked: false },
+): Check[] {
   const checks: Check[] = []
   const flapButtons = trims.pockets > 0 && trims.pocketStyle === 'flap' && trims.flapButton
 
@@ -282,12 +290,57 @@ export function trimChecks(trims: Trims, fabric: Fabric | null, fabricColours: C
         detail: 'Agree with your factory whether the pocket matches the front’s pattern. Matching uses more fabric. The preview shows it matched.',
       })
     }
-    checks.push({
-      id: 'pocket-size', level: 'fail', title: 'Pocket size and position not set',
-      detail: 'The studio’s pocket sizes are preview only — not a factory spec. This clears once your real pocket measurements are entered; a place for them comes with the placement standards and size chart update.',
-    })
+    checks.push(pocketSizeCheck(chart))
   }
   return checks
+}
+
+/** What the linked size chart says about the pocket measurements. */
+export type PocketChart =
+  | { linked: false }
+  /** missing = labels of the pocket points without a value in every size */
+  | { linked: true; label: string; missing: string[] }
+
+function pocketSizeCheck(chart: PocketChart): Check {
+  if (!chart.linked) {
+    return {
+      id: 'pocket-size', level: 'fail', title: 'Pocket size and position not set',
+      detail: 'The studio’s pocket sizes are preview only — not a factory spec. This clears when you link an approved size chart that holds the pocket measurements.',
+      action: 'choose-chart',
+    }
+  }
+  if (chart.missing.length) {
+    return {
+      id: 'pocket-size', level: 'fail', title: 'Pocket measurements missing in the size chart',
+      detail: `${chart.label} has no value in every size for: ${chart.missing.join(', ')}. Add them in a new version of the chart and approve it.`,
+    }
+  }
+  return {
+    id: 'pocket-size', level: 'ok', title: 'Pocket measurements are in the size chart',
+    detail: `From ${chart.label}. The studio’s pocket sliders stay preview only.`,
+  }
+}
+
+/** The size chart line of "Ready for factory?". */
+export function sizeChartCheck(link: ChartLink | null): Check {
+  if (!link) return { id: 'size-chart', level: 'warn', title: 'Checking your size charts…' }
+  if (link.state === 'none' || link.state === 'unknown') {
+    return {
+      id: 'size-chart', level: 'fail', title: 'No size chart linked',
+      detail: link.state === 'unknown'
+        ? 'The linked size chart could not be found. Choose an approved one.'
+        : 'Link one of your approved size charts so the factory gets real measurements.',
+      action: 'choose-chart',
+    }
+  }
+  if (link.state === 'newer') {
+    return {
+      id: 'size-chart', level: 'warn', title: `A newer approved size chart exists: ${link.newestLabel}`,
+      detail: `This design still uses ${link.label}. It changes only when you tap Switch.`,
+      action: 'switch-chart',
+    }
+  }
+  return { id: 'size-chart', level: 'ok', title: `Size chart linked: ${link.label} (approved)` }
 }
 
 export function verdict(checks: Check[]): { level: Level; title: string } {

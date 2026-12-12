@@ -163,9 +163,11 @@ STAGE 2 IS COMPLETE (Features 1-5 tested by me, 10 Dec 2026; chat skipped for no
 NOW: Phase 6 (size chart engine), built in steps, each tested by me, then committed and
 pushed. DONE and tested (10 Dec 2026): 6a SQL + pure logic, 6b chart page (`/sizes`),
 6c draft → proposed → approved, ticking warnings as seen, version history and compare.
-NEXT: 6d linking a design to an approved chart + "Ready for factory?" checks (size chart
-and pocket ❌ clear from the linked approved chart) + placement standards next to the
-chart; then 6e AI chart photo reader (redeploy needed). See "Size charts" below. Checks: `npm run build` and `npm test`. Don't start the dev
+6d BUILT (12 Dec 2026, awaiting my test): size chart picker at the top of the Shirt tab,
+"Choose a size chart"/"Switch" buttons in Ready for factory?, pocket ❌ clears only when the
+linked approved chart has all four pocket points in every size, placement standards panel on
+the chart page (sizes matched by identical name only; `sizing/link.ts`, `StandardsPanel.tsx`).
+NEXT: 6e AI chart photo reader (redeploy needed). See "Size charts" below. Checks: `npm run build` and `npm test`. Don't start the dev
 server. Commit and push after each feature.
 
 ### Done in Stage 1

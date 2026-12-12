@@ -11,6 +11,7 @@ import { hasFineDetail } from '@/features/logos/effects/analyse'
 import { getEffectMaps } from '@/features/logos/effects/maps'
 import type { LogoArtState } from '@/features/logos/logoArt'
 import { sizeLabels, type Standard } from '@/features/logos/standards/schema'
+import type { ChartLink } from '@/features/sizing/link'
 import { useStandards } from '@/features/logos/standards/useStandards'
 import type { Trims } from '@/features/garments/boys-shirt/trims'
 import type { FabricWithUrl, LogoWithUrl } from '@/types/database'
@@ -18,7 +19,8 @@ import ColourPalette from './ColourPalette'
 import { fromHex } from './colour'
 import { logoColours, useFabricColours, type FabricColours } from './pictures'
 import {
-  contrastCheck, fabricChecks, fitChecks, isBusy, methodChecks, standardCheck, trimChecks, verdict, type Check,
+  contrastCheck, fabricChecks, fitChecks, isBusy, methodChecks, sizeChartCheck, standardCheck, trimChecks, verdict,
+  type Check, type PocketChart,
 } from './rules'
 
 interface Props {
@@ -26,6 +28,12 @@ interface Props {
   fabric: FabricWithUrl | null
   placements: Placement[]
   trims: Trims
+  /** null while the charts load */
+  chartLink: ChartLink | null
+  /** what the linked chart says about pockets (null while loading) */
+  pocketChart: PocketChart | null
+  onChooseChart: () => void
+  onSwitchChart: () => void
   logos: LogoWithUrl[]
   /** the logo as it will be made, with any colour changes */
   artOf: (placement: Placement) => LogoArtState | undefined
@@ -100,7 +108,7 @@ const ICONS = {
 }
 
 export default function AdviceTab(props: Props) {
-  const { designName, fabric, placements, trims, logos, onWidth } = props
+  const { designName, fabric, placements, trims, logos, onWidth, chartLink, pocketChart, onChooseChart, onSwitchChart } = props
   const { standards, loading, error } = useStandards()
   const [chosenSize, setChosenSize] = useState<string | null>(null)
   const fabricColours = useFabricColours(fabric?.storage_path ?? null, fabric?.imageUrl ?? null)
@@ -120,16 +128,13 @@ export default function AdviceTab(props: Props) {
         ...(placements.length
           ? []
           : [{ id: 'no-logo', level: 'warn', title: 'No logo on this design' } as const]),
-        {
-          id: 'size-chart', level: 'fail', title: 'Size chart is missing',
-          detail: 'Garment measurements arrive in a later update, so no design can be sent to a factory yet.',
-        },
+        sizeChartCheck(chartLink),
       ],
     },
     {
       key: 'trims',
       title: 'Buttons and pockets',
-      checks: trimChecks(trims, fabric, Array.isArray(fabricColours) ? fabricColours : null),
+      checks: trimChecks(trims, fabric, Array.isArray(fabricColours) ? fabricColours : null, pocketChart ?? undefined),
     },
     ...(loading ? [] : placements.map(p => ({
       key: p.id,
@@ -178,6 +183,16 @@ export default function AdviceTab(props: Props) {
                 <div className="min-w-0">
                   <p>{check.title}</p>
                   {check.detail && <p className="text-xs text-text-muted">{check.detail}</p>}
+                  {check.action && (
+                    <Button
+                      variant="outline"
+                      type="button"
+                      className="mt-2"
+                      onClick={check.action === 'switch-chart' ? onSwitchChart : onChooseChart}
+                    >
+                      {check.action === 'switch-chart' ? 'Switch' : 'Choose a size chart'}
+                    </Button>
+                  )}
                   {check.fix && group.placementId && (
                     <Button
                       variant="outline"
