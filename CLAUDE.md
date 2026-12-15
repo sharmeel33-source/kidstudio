@@ -176,7 +176,9 @@ limits in `LIMITS` are rules of thumb to tune with real photos).
 NOW (15 Dec 2026): LAUNCH TODAY. Order: (1) Stage B, (2) pre-launch protection (Turnstile
 CAPTCHA, per-user daily AI limit 20 with "X left today", owner role, AI privacy note at
 sign-up), (3) compress the GLB, (4) Cloudflare deploy prep (env vars, SPA routing, deploy steps).
-AFTER LAUNCH: Stage C (plaid bands, show plan first), Stage D (AI pattern guide), 6e (AI chart
+LIVE (15 Dec 2026): https://kidstudio.sharmeel33.workers.dev (Cloudflare Worker, auto-deploys on every push to main). Sign-in works, Turnstile hostnames and Supabase URLs are set, CAPTCHA is on.
+AFTER LAUNCH, TOP ITEM: set up custom SMTP (e.g. Resend or Brevo free tier) in Supabase BEFORE inviting users. Supabase's built-in email sender hit its rate limit (429 on /auth/v1/otp), so sign-in links stop arriving.
+Also after launch: Stage C (plaid bands, show plan first), Stage D (AI pattern guide), 6e (AI chart
 photo reader), Phase 7 (tech pack; do NOT wait for the real size chart: use "to be confirmed"
 placeholders, never invented values, fill in later), marketing kit, more garments, Ask KIDSTUDIO
 chat. Checks: `npm run build` and `npm test`. Don't start the dev server. Commit and push
@@ -361,7 +363,7 @@ DONE and tested (9 Dec 2026). No SQL was needed for any of them.
 - Kids' proportions and sleeve lengths await the real size chart. The 3D model is not
   to kids' scale; never use it for measurements.
 - GLB compressed 15 Dec 2026 (1.8 MB to 0.8 MB, meshopt: positions and UVs exact, normals 8-bit). After EVERY Blender export run `model-source/compress_glb.mjs` (instructions at its top), or the shipped model grows back. drei's `useGLTF` decodes meshopt by default.
-- Deploy to Cloudflare: PREPARED 15 Dec 2026 as a Cloudflare WORKER with static assets (`wrangler.jsonc`, SPA fallback; `public/_headers`, `.node-version`; build command `npm run build`, deploy command `npx wrangler deploy`; `VITE_` values must be BUILD variables; steps in `DEPLOY.md`). Not live until I follow DEPLOY.md.
+- Deploy to Cloudflare: DONE 15 Dec 2026, live at https://kidstudio.sharmeel33.workers.dev. It is a Cloudflare WORKER with static assets (`wrangler.jsonc`, SPA fallback; `public/_headers`, `.node-version`; build command `npm run build`, deploy command `npx wrangler deploy`; `VITE_` values must be BUILD variables; steps in `DEPLOY.md`). Still to do: custom SMTP (see top after-launch item), own domain later.
 - The app will be PUBLIC, with protection. This is a separate task, to be done before
   deploying online: CAPTCHA, per-user AI limits and an owner role. Sign-ups stay on.
   As part of it, re-check the AI privacy terms: Gemini's free tier was accepted on the
