@@ -169,8 +169,8 @@ linked approved chart has all four pocket points in every size, placement standa
 the chart page (sizes matched by identical name only; `sizing/link.ts`, `StandardsPanel.tsx`).
 NEXT: 6e AI chart photo reader (redeploy needed).
 INTERRUPT (12 Dec 2026): fabric upload fixes for real multi-colour plaids, in stages A-D, each
-tested by me. A built (lighting keeps colours + Before/After, size sanity warnings, no silent
-10 cm ruler default, thin logo border-line cleanup); B photo quality check, C plaid
+tested by me. A DONE and tested 15 Dec 2026 (lighting keeps colours + Before/After, size sanity warnings, no silent
+10 cm ruler default, thin logo border-line cleanup; size warning mentions ruler marks only when the ruler was used); B photo quality check, C plaid
 bands (show me C's plan first), D AI pattern guide (redeploy) still to do. See "Size charts" below. Checks: `npm run build` and `npm test`. Don't start the dev
 server. Commit and push after each feature.
 
