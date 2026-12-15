@@ -3,8 +3,8 @@
 Everything here is free. Do the steps in order. Nothing secret goes in the code or in git.
 
 ## 0. What is already in the project
-- `public/_redirects`: makes refreshing any page (e.g. `/fabrics`) work instead of showing a 404.
-- `public/_headers`: safe browser headers and caching.
+- `wrangler.jsonc`: deploys the Vite build (`dist`) as a Cloudflare Worker with static assets. Its `not_found_handling: single-page-application` makes refreshing any page (e.g. `/fabrics`) work instead of showing a 404. (There is no `_redirects` file: a catch-all one is not needed and can clash with this.)
+- `public/_headers`: safe browser headers and caching (supported by Workers static assets).
 - `.node-version`: tells Cloudflare which Node to build with (22).
 - `npm run build` passes and the output folder is `dist`.
 
@@ -22,33 +22,36 @@ Everything here is free. Do the steps in order. Nothing secret goes in the code 
    Check `AI_BACKUP_ONLY` is NOT set.
 
 ## 2. Turnstile keys (free CAPTCHA on sign-in)
-1. Cloudflare dashboard > Turnstile > Add widget. Name: KIDSTUDIO. Hostnames: add your Pages address
-   (e.g. `kidstudio.pages.dev`; add your own domain later) and `localhost` if you want to test at home.
+1. Cloudflare dashboard > Turnstile > Add widget. Name: KIDSTUDIO. Hostnames: add your Workers address
+   (e.g. `kidstudio.YOUR-NAME.workers.dev`; add your own domain later) and `localhost` if you want to test at home.
    Widget mode: Managed.
 2. You get a SITE key (public) and a SECRET key (private).
 3. Secret key goes ONLY into Supabase: Authentication > Attack Protection (older name: Settings > Bot and Abuse Protection)
    > turn on "Enable CAPTCHA protection" > provider "Cloudflare Turnstile" > paste the secret key > Save.
-4. The site key goes into the Pages environment variable `VITE_TURNSTILE_SITE_KEY` (step 3).
+4. The site key goes into the Cloudflare BUILD variable `VITE_TURNSTILE_SITE_KEY` (step 3).
    Important: turn the Supabase CAPTCHA on only AFTER the deployed app has the site key, otherwise nobody can sign in.
    For local work leave `VITE_TURNSTILE_SITE_KEY` empty AND leave Supabase CAPTCHA off, or add the key to `.env.local` too.
 
-## 3. Cloudflare Pages (hosting)
-1. Push the project to GitHub (it already is).
-2. Cloudflare dashboard > Workers & Pages > Create > Pages > Connect to Git > pick the repository.
-3. Build settings: Framework preset "None" (or Vite). Build command `npm run build`. Output directory `dist`.
-4. Environment variables (Settings > Environment variables, for Production):
+## 3. Cloudflare Workers (hosting)
+Cloudflare now sets projects up as a Worker with "Workers Builds". That is what this project uses.
+1. The project is on GitHub already. In the Cloudflare dashboard: Workers & Pages > Create > Import a repository > pick it.
+2. Settings: Project name `kidstudio` (must match `name` in `wrangler.jsonc`), Build command `npm run build`,
+   Deploy command `npx wrangler deploy`, Root directory empty.
+3. Add the variables as BUILD variables: the Worker's Settings > Build > "Variables and secrets" (NOT the
+   runtime "Variables and Secrets" at the top). The `VITE_` values are baked into the app while it builds,
+   so runtime variables do nothing for them.
    | Name | Value |
    |---|---|
    | `VITE_SUPABASE_URL` | your Supabase project URL (Settings > API) |
    | `VITE_SUPABASE_ANON_KEY` | the `anon` public key (NOT the service_role key) |
    | `VITE_TURNSTILE_SITE_KEY` | the Turnstile SITE key |
-   | `NODE_VERSION` | `22` (only if the build complains about Node) |
-   These three `VITE_` values are public by design. Never put the Supabase service key, Gemini key or Turnstile secret here.
-5. Save and Deploy. You get an address like `https://kidstudio.pages.dev`. Variables are read at build time,
-   so after changing one, redeploy.
+   | `NODE_VERSION` | `22` (only if the build complains about Node; `.node-version` already says 22) |
+   These three `VITE_` values are public by design. Never put the Supabase service key, Gemini key or Turnstile secret anywhere in Cloudflare.
+4. Save and deploy (or push a commit). You get an address like `https://kidstudio.YOUR-NAME.workers.dev`.
+   After changing a build variable, trigger a new build (Deployments > Retry build, or push a commit).
 
 ## 4. Tell Supabase the live address (or sign-in links will go to the wrong place)
-Authentication > URL Configuration: Site URL = your Pages address. Add it to Redirect URLs too
+Authentication > URL Configuration: Site URL = your Workers address. Add it to Redirect URLs too
 (keep `http://localhost:5173` there for home testing).
 
 ## 5. Test the live app
@@ -59,5 +62,5 @@ Authentication > URL Configuration: Site URL = your Pages address. Add it to Red
 - Install to the home screen (Chrome menu > Add to Home screen).
 
 ## 6. Later
-- Own domain: Pages > Custom domains; add it to the Turnstile hostnames and Supabase URLs.
+- Own domain: the Worker's Settings > Domains & Routes; add it to the Turnstile hostnames and Supabase URLs.
 - Check Supabase's email sending limit (the free built-in sender is slow and limited): set up your own SMTP when real users arrive.
