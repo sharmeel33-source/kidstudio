@@ -9,6 +9,9 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
+      // a new service worker takes over at once and drops the old files; the app then tells the
+      // user to reload (see src/app/useAppUpdate.ts)
+      workbox: { skipWaiting: true, clientsClaim: true, cleanupOutdatedCaches: true },
       includeAssets: ['favicon.ico', 'icons/*.png'],
       manifest: {
         name: 'KIDSTUDIO AI',

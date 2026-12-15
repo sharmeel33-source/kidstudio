@@ -177,6 +177,14 @@ NOW (15 Dec 2026): LAUNCH TODAY. Order: (1) Stage B, (2) pre-launch protection (
 CAPTCHA, per-user daily AI limit 20 with "X left today", owner role, AI privacy note at
 sign-up), (3) compress the GLB, (4) Cloudflare deploy prep (env vars, SPA routing, deploy steps).
 LIVE (15 Dec 2026): https://kidstudio.sharmeel33.workers.dev (Cloudflare Worker, auto-deploys on every push to main). Sign-in works, Turnstile hostnames and Supabase URLs are set, CAPTCHA is on.
+3D full screen on iPhone is DONE and tested by me (16 Dec 2026). The earlier "blank/odd" reports were partly an
+OLD CACHED VERSION on the phone (PWA service worker), so deploys now reach phones reliably: the service worker
+takes over at once (`skipWaiting` + `clientsClaim` in `vite.config.ts`), `src/app/useAppUpdate.ts` checks for a
+new version when the app opens, returns to the foreground, regains the network and every 30 minutes, and
+`src/app/UpdatePrompt.tsx` shows "New version available — tap to update" (reloads only when tapped, so unsaved
+work is never lost by surprise). A page that asks for a file removed by a deploy reloads once by itself.
+`/models/*` is `no-cache` in `public/_headers`. If a phone looks stale, tap the message or close and reopen the app.
+"Scale is an example only" is a small "Example scale" info chip (tap for the sentence).
 AFTER LAUNCH, TOP ITEM: set up custom SMTP (e.g. Resend or Brevo free tier) in Supabase BEFORE inviting users. Supabase's built-in email sender hit its rate limit (429 on /auth/v1/otp), so sign-in links stop arriving.
 Also after launch: Stage C (plaid bands, show plan first), Stage D (AI pattern guide), 6e (AI chart
 photo reader), Phase 7 (tech pack; do NOT wait for the real size chart: use "to be confirmed"
