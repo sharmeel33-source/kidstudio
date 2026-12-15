@@ -185,7 +185,17 @@ new version when the app opens, returns to the foreground, regains the network a
 work is never lost by surprise). A page that asks for a file removed by a deploy reloads once by itself.
 `/models/*` is `no-cache` in `public/_headers`. If a phone looks stale, tap the message or close and reopen the app.
 "Scale is an example only" is a small "Example scale" info chip (tap for the sentence).
-AFTER LAUNCH, TOP ITEM: set up custom SMTP (e.g. Resend or Brevo free tier) in Supabase BEFORE inviting users. Supabase's built-in email sender hit its rate limit (429 on /auth/v1/otp), so sign-in links stop arriving.
+SIGN-IN IS AN EMAILED 6-DIGIT CODE ONLY (16 Dec 2026, no magic link): on iPhone the installed home-screen app has storage
+apart from Safari and email links always open in Safari. `features/auth/LoginPage.tsx` (email -> "Send code" -> code box with
+numeric keyboard + `autocomplete="one-time-code"`, auto-checks at 6 digits, "Resend code" with a 60 s cooldown, "Use a
+different email"), pure helpers + tests in `features/auth/codeSignIn.ts` (the "code sent" step is remembered in localStorage
+for an hour, because iOS may reload the app while the person is in Mail). `AuthProvider`: `sendEmailCode` (signInWithOtp, no
+redirect) and `verifyEmailCode` (verifyOtp type 'email'). Turnstile guards only the SENDING (a token works once, so every send
+and resend gets a fresh check; verifying needs none); if it cannot load there is a "Try again" button. The session is kept
+(persistSession + autoRefreshToken in `lib/supabase.ts`) so a device signs in rarely. Supabase's email templates "Magic Link" AND
+"Confirm signup" (a first-time sign-in uses this one) must both contain `{{ .Token }}` and no link: text in
+`supabase/email-code-template.html`.
+AFTER LAUNCH, TOP ITEM (now even more important, since every sign-in is an email): set up custom SMTP (e.g. Resend or Brevo free tier) in Supabase BEFORE inviting users. Supabase's built-in email sender hit its rate limit (429 on /auth/v1/otp), so sign-in emails stop arriving.
 Also after launch: Stage C (plaid bands, show plan first), Stage D (AI pattern guide), 6e (AI chart
 photo reader), Phase 7 (tech pack; do NOT wait for the real size chart: use "to be confirmed"
 placeholders, never invented values, fill in later), marketing kit, more garments, Ask KIDSTUDIO
@@ -390,7 +400,7 @@ DONE and tested (9 Dec 2026). No SQL was needed for any of them.
   flash) → Cloudflare qwen3.8-27b (then llama-4-scout if qwen fails) → the app's built-in
   checks. 503/429 switches at once; 20 s per model, about 47 s in all.
 - Daily AI limit (changed 15 Dec 2026, only a few trusted people use the app): the PER-USER limit is OFF by default. It turns on only if the secret `AI_DAILY_LIMIT` is a number above 0; then the owner (`profiles.is_owner`, set only by SQL; `supabase/launch-protection.sql`) gets `AI_OWNER_DAILY_LIMIT` (default 200). The app-wide cap `AI_TOTAL_DAILY_LIMIT` (default 100) is ALWAYS on. The function answers `{action:'usage'}` with `limit: null` when there is no per-user limit, and the app then hides the "X of Y AI requests left today" counter (`advisor/AiLeft.tsx`). When the app-wide cap is hit or Google/Cloudflare answer 429 (free allowance used up), the app says "The AI is resting until tomorrow. The built-in checks still work." (`resting` / `limit` codes); 503 or timeouts say "busy" instead.
-- Sign-in has Cloudflare Turnstile (`auth/Turnstile.tsx`, site key `VITE_TURNSTILE_SITE_KEY`; the secret key lives only in Supabase's CAPTCHA settings) and an AI privacy note. Answers are cached in `ai_cache`; the cache key includes the
+- Sign-in is an emailed code and has Cloudflare Turnstile (`auth/Turnstile.tsx`, site key `VITE_TURNSTILE_SITE_KEY`; the secret key lives only in Supabase's CAPTCHA settings) and an AI privacy note. Answers are cached in `ai_cache`; the cache key includes the
   kind's version AND its whole prompt text, so any prompt change starts afresh.
 - Other optional secrets: `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, `CLOUDFLARE_MODEL`.
 - The Cloudflare backup is proven (8 Dec 2026). Keep the `AI_BACKUP_ONLY` test switch in
