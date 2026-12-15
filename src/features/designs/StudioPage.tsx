@@ -458,22 +458,28 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
               },
             }}
             className="h-[46dvh] w-full rounded-none lg:h-[calc(100dvh-6rem)] lg:rounded-r-2xl"
+            overlay={({ fullscreen }) => (
+              <>
+                {previewing && (
+                  <p className="pointer-events-none absolute left-3 top-16 z-10 rounded-full bg-accent-soft px-3 py-1.5 text-xs font-semibold text-text">
+                    Preview — not applied
+                  </p>
+                )}
+                {selected && selectedInLibrary && (
+                  // small, in the top corner under the full-screen button, so it never sits on the shirt
+                  <button
+                    type="button"
+                    onClick={toggleCloseUp}
+                    aria-label={closeUp ? 'Back to the full shirt' : 'Close-up of the selected logo'}
+                    className={`absolute right-3 z-20 flex w-[52px] flex-col items-center justify-center gap-0.5 rounded-2xl border border-border bg-surface/90 py-1.5 text-[10px] font-medium leading-tight text-text shadow-sm ${fullscreen ? 'top-[4.25rem]' : 'top-16'}`}
+                  >
+                    {closeUp ? <ZoomOut size={18} /> : <ZoomIn size={18} />}
+                    {closeUp ? 'Full shirt' : 'Close-up'}
+                  </button>
+                )}
+              </>
+            )}
           />
-          {previewing && (
-            <p className="pointer-events-none absolute left-3 top-14 z-10 rounded-full bg-accent-soft px-3 py-1.5 text-xs font-semibold text-text">
-              Preview — not applied
-            </p>
-          )}
-          {selected && selectedInLibrary && (
-            <button
-              type="button"
-              onClick={toggleCloseUp}
-              className="absolute bottom-20 right-3 flex min-h-[44px] items-center gap-2 rounded-full border border-border bg-surface/90 px-4 text-sm font-medium text-text shadow-sm"
-            >
-              {closeUp ? <ZoomOut size={16} /> : <ZoomIn size={16} />}
-              {closeUp ? 'Full shirt' : 'Close-up'}
-            </button>
-          )}
         </div>
 
         <div className="flex flex-col gap-4 px-4 pb-6 sm:px-8 lg:h-[calc(100dvh-6rem)] lg:w-80 lg:shrink-0 lg:overflow-y-auto lg:px-0 lg:pr-4">

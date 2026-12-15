@@ -1,9 +1,10 @@
-import { Suspense, useState, type RefObject } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import { Canvas } from '@react-three/fiber'
-import { Loader2 } from 'lucide-react'
+import { Loader2, Maximize2, X } from 'lucide-react'
 import ShirtScene, { type LogoControls, type ViewFocus } from './ShirtScene'
 import type { CaptureFn } from './ThumbnailCapture'
-import ViewerOverlay from './ViewerOverlay'
+import ViewerOverlay, { BAR_RESERVE, BAR_RESERVE_COMPACT } from './ViewerOverlay'
 import ViewerErrorBoundary from './ViewerErrorBoundary'
 import { useShirtTexture } from './useShirtTexture'
 import { EXAMPLE_PLAIN_CM, tileSizeCm } from '@/features/fabrics/processing/scale'
@@ -27,9 +28,11 @@ interface Props {
   captureRef?: RefObject<CaptureFn | null>
   /** the user picked one of the whole-shirt views */
   onFullView?: () => void
+  /** extra buttons or notes drawn over the viewer (they also appear in full screen) */
+  overlay?: (state: { fullscreen: boolean }) => ReactNode
 }
 
-export default function ShirtViewer({ fabric, selection, trims, className = '', logos, focus, captureRef, onFullView }: Props) {
+export default function ShirtViewer({ fabric, selection, trims, className = '', logos, focus, captureRef, onFullView, overlay }: Props) {
   const [activePreset, setActivePreset] = useState<PresetName | null>(DEFAULT_PRESET)
 
   // turning to a logo leaves the fixed views, so their buttons un-highlight
@@ -38,6 +41,64 @@ export default function ShirtViewer({ fabric, selection, trims, className = '', 
     setSeenFocus(focus?.key)
     setActivePreset(null)
   }
+
+  // ── full screen ────────────────────────────────────────────────────────────
+  // Browsers that can make an element full screen use that (back / Esc leave it by themselves).
+  // iPhone Safari cannot, so there the viewer covers the whole page instead, and the browser's
+  // back button closes it.
+  const rootRef = useRef<HTMLDivElement>(null)
+  const [nativeFull, setNativeFull] = useState(false)
+  const [coverPage, setCoverPage] = useState(false)
+  const fullscreen = nativeFull || coverPage
+
+  useEffect(() => {
+    const element = rootRef.current
+    const onChange = () => setNativeFull(!!element && document.fullscreenElement === element)
+    document.addEventListener('fullscreenchange', onChange)
+    return () => {
+      document.removeEventListener('fullscreenchange', onChange)
+      if (element && document.fullscreenElement === element) document.exitFullscreen().catch(() => {})
+    }
+  }, [])
+
+  const enterFullscreen = useCallback(async () => {
+    const element = rootRef.current
+    if (element?.requestFullscreen && document.fullscreenEnabled) {
+      try {
+        await element.requestFullscreen({ navigationUI: 'hide' })
+        return
+      } catch { /* refused: use the page-covering view instead */ }
+    }
+    // a history entry that keeps the router's own state, so "back" only closes the viewer
+    window.history.pushState({ ...window.history.state, kidstudioFullscreen: true }, '')
+    setCoverPage(true)
+  }, [])
+
+  const exitFullscreen = useCallback(() => {
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {})
+      return
+    }
+    if (coverPage) {
+      setCoverPage(false)
+      if (window.history.state?.kidstudioFullscreen) window.history.back()
+    }
+  }, [coverPage])
+
+  useEffect(() => {
+    if (!coverPage) return
+    const close = () => setCoverPage(false)
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') exitFullscreen() }
+    window.addEventListener('popstate', close)
+    window.addEventListener('keydown', onKey)
+    const previous = document.body.style.overflow
+    document.body.style.overflow = 'hidden' // the page behind must not scroll
+    return () => {
+      window.removeEventListener('popstate', close)
+      window.removeEventListener('keydown', onKey)
+      document.body.style.overflow = previous
+    }
+  }, [coverPage, exitFullscreen])
 
   const colours = useFabricColours(fabric?.storage_path ?? null, fabric?.imageUrl ?? null)
   const fabricHex = Array.isArray(colours) && colours[0] ? toHex(colours[0].rgb) : NO_FABRIC_HEX
@@ -49,10 +110,16 @@ export default function ShirtViewer({ fabric, selection, trims, className = '', 
     tile?.heightCm ?? null,
   )
 
-  return (
+  const rootClass = coverPage
+    ? 'fixed inset-0 z-[100] h-dvh w-screen'
+    : nativeFull ? 'h-full w-full' : `rounded-2xl ${className}`
+  const reserve = fullscreen ? BAR_RESERVE_COMPACT : BAR_RESERVE
+
+  const viewer = (
     // Warm studio-backdrop gradient — canvas is transparent so this shows through
     <div
-      className={`relative rounded-2xl overflow-hidden ${className}`}
+      ref={rootRef}
+      className={`relative overflow-hidden ${rootClass}`}
       style={{
         background: 'radial-gradient(ellipse at 50% 22%, #f5ede0 0%, #faf7f2 55%, #e9dfd0 100%)',
       }}
@@ -69,7 +136,7 @@ export default function ShirtViewer({ fabric, selection, trims, className = '', 
 
       {tile?.isExample && (
         <p
-          className="absolute top-3 left-3 right-3 z-10 mx-auto w-fit rounded-full px-3 py-1.5 text-xs text-center"
+          className="absolute left-3 top-3 z-10 max-w-[calc(100%-4.5rem)] rounded-2xl px-3 py-1.5 text-xs"
           style={{ fontFamily: 'var(--font-sans)', backgroundColor: 'var(--color-accent-soft)', color: 'var(--color-text)' }}
         >
           Scale is an example only. Edit the fabric to add its real size.
@@ -104,13 +171,39 @@ export default function ShirtViewer({ fabric, selection, trims, className = '', 
                 onSelect: id => { setActivePreset(null); logos.onSelect(id) },
               }}
               captureRef={captureRef}
+              bottomReserve={reserve}
             />
           </Suspense>
         </Canvas>
       </ViewerErrorBoundary>
 
       {/* Camera preset buttons */}
-      <ViewerOverlay activePreset={activePreset} onPreset={p => { onFullView?.(); setActivePreset(p) }} />
+      <ViewerOverlay compact={fullscreen} activePreset={activePreset} onPreset={p => { onFullView?.(); setActivePreset(p) }} />
+
+      {overlay?.({ fullscreen })}
+
+      {/* Full screen on / off, top right */}
+      <button
+        type="button"
+        onClick={fullscreen ? exitFullscreen : enterFullscreen}
+        aria-label={fullscreen ? 'Close full screen' : 'Show the shirt full screen'}
+        title={fullscreen ? 'Close' : 'Full screen'}
+        className={`absolute right-3 top-3 z-20 flex items-center justify-center rounded-full border border-border bg-surface/90 text-text shadow-sm ${fullscreen ? 'h-12 w-12' : 'h-11 w-11'}`}
+      >
+        {fullscreen ? <X size={22} /> : <Maximize2 size={18} />}
+      </button>
     </div>
   )
+
+  // On iPhone the viewer is lifted out of the page so nothing can sit on top of it; the empty
+  // frame keeps the page from jumping.
+  if (coverPage) {
+    return (
+      <>
+        <div className={className} aria-hidden />
+        {createPortal(viewer, document.body)}
+      </>
+    )
+  }
+  return viewer
 }
