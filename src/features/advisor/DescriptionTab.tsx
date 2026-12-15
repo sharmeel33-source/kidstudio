@@ -1,4 +1,5 @@
 /** A short, editable product description for an online store or Instagram. */
+import AiLeft from './AiLeft'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Copy, Sparkles } from 'lucide-react'
@@ -99,6 +100,7 @@ export default function DescriptionTab({ shirt, trims, fabric, placements, descr
   return (
     <div className="flex flex-col gap-4">
       <SectionTitle>Product description</SectionTitle>
+      <div><AiLeft /></div>
 
       <p className="text-sm text-text-muted">
         {profileLoading ? 'Loading your brand…' : brandName

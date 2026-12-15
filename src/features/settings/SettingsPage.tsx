@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import PageHeader from '@/components/PageHeader'
+import AiLeft from '@/features/advisor/AiLeft'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { dbErrorMessage } from '@/lib/dbErrors'
@@ -31,6 +32,7 @@ export default function SettingsPage() {
   return (
     <>
       <PageHeader title="Settings" subtitle="Details about your business, used across the app." />
+      <div className="mb-3"><AiLeft /></div>
       <Card className="max-w-xl p-4 sm:p-6">
         {loading ? (
           <div className="h-24 animate-pulse rounded-xl bg-surface-muted" />

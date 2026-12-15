@@ -4,6 +4,7 @@ import { Mail, ArrowRight, CheckCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/app/AuthProvider'
 import { Button } from '@/components/ui/button'
+import Turnstile, { TURNSTILE_SITE_KEY } from './Turnstile'
 
 type Step = 'idle' | 'sent'
 
@@ -12,16 +13,23 @@ export default function LoginPage() {
   const [email, setEmail] = useState('')
   const [step, setStep] = useState<Step>('idle')
   const [loading, setLoading] = useState(false)
+  const [captcha, setCaptcha] = useState<string | null>(null)
+  const [captchaRound, setCaptchaRound] = useState(0)
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!email.trim()) return
+    if (TURNSTILE_SITE_KEY && !captcha) {
+      toast.error('Please wait for the security check to finish, then try again.')
+      return
+    }
     setLoading(true)
     try {
-      await signInWithEmail(email.trim())
+      await signInWithEmail(email.trim(), captcha ?? undefined)
       setStep('sent')
     } catch {
       toast.error('Could not send the link. Check your email address and try again.')
+      setCaptchaRound(n => n + 1) // a security check works only once
     } finally {
       setLoading(false)
     }
@@ -107,7 +115,9 @@ export default function LoginPage() {
                   />
                 </div>
 
-                <Button type="submit" size="lg" className="w-full gap-2" disabled={loading}>
+                <Turnstile onToken={setCaptcha} resetKey={captchaRound} />
+
+                <Button type="submit" size="lg" className="w-full gap-2" disabled={loading || (!!TURNSTILE_SITE_KEY && !captcha)}>
                   {loading ? 'Sending…' : (
                     <>Send sign-in link <ArrowRight size={16} /></>
                   )}
@@ -161,6 +171,18 @@ export default function LoginPage() {
           >
             <Mail size={12} />
             A new account is created automatically on first sign-in.
+          </p>
+        )}
+        {step === 'idle' && (
+          <p
+            style={{ fontFamily: 'var(--font-sans)', color: 'var(--color-text-muted)' }}
+            className="text-xs text-center mt-3 leading-relaxed"
+          >
+            <strong>About the AI helpers:</strong> they are optional and only run when you tap an AI button
+            and agree. They send the picture or design details you choose to Google (Gemini) and, as a
+            backup, Cloudflare. On Google’s free tier that content may be used to improve their products,
+            so do not use the AI on anything private. The AI helpers are not meant for use in the EU/EEA,
+            UK or Switzerland. By signing in you accept this.
           </p>
         )}
       </motion.div>

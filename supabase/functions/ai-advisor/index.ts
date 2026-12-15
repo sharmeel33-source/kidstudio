@@ -10,7 +10,7 @@
  * Prompts live here, so the app cannot use this function as a general AI proxy.
  *
  * Optional secrets: GEMINI_MODEL (tried first), GEMINI_FALLBACK_MODEL,
- * CLOUDFLARE_MODEL, AI_DAILY_LIMIT (per user), AI_TOTAL_DAILY_LIMIT (everyone
+ * CLOUDFLARE_MODEL, AI_DAILY_LIMIT (per user, default 20), AI_OWNER_DAILY_LIMIT (the owner, default 200), AI_TOTAL_DAILY_LIMIT (everyone
  * together).
  *
  * Test switch for checking the Cloudflare backup: set the secret AI_BACKUP_ONLY
@@ -665,6 +665,24 @@ async function handle(request: Request): Promise<Response> {
   if (!user) return reply({ ok: false, code: 'signed_out' }, 401)
 
   const body = await request.json().catch(() => null)
+
+  // limits: ordinary users get AI_DAILY_LIMIT (20), the owner gets AI_OWNER_DAILY_LIMIT (200)
+  const profile = await db.from('profiles').select('is_owner').eq('id', user.id).maybeSingle()
+  const isOwner = profile.data?.is_owner === true
+  const userLimit = isOwner
+    ? Number(Deno.env.get('AI_OWNER_DAILY_LIMIT') ?? 200)
+    : Number(Deno.env.get('AI_DAILY_LIMIT') ?? 20)
+  const totalLimit = Number(Deno.env.get('AI_TOTAL_DAILY_LIMIT') ?? 100)
+
+  // "how many are left today?" costs nothing
+  if (body?.action === 'usage') {
+    const left = await db.rpc('ai_usage_left', { p_user: user.id, p_user_limit: userLimit, p_total_limit: totalLimit })
+    if (left.error) {
+      console.error('ai_usage_left', left.error.message)
+      return reply({ ok: false, code: 'not_set_up' })
+    }
+    return reply({ ok: true, remaining: left.data, limit: userLimit, owner: isOwner })
+  }
   const kind = Object.hasOwn(KINDS, body?.kind) ? KINDS[body.kind] : null
   const images = readImages(body?.images)
   const facts = body?.facts as Facts | undefined
@@ -697,8 +715,8 @@ async function handle(request: Request): Promise<Response> {
 
   const taken = await db.rpc('ai_take_usage', {
     p_user: user.id,
-    p_user_limit: Number(Deno.env.get('AI_DAILY_LIMIT') ?? 40),
-    p_total_limit: Number(Deno.env.get('AI_TOTAL_DAILY_LIMIT') ?? 100),
+    p_user_limit: userLimit,
+    p_total_limit: totalLimit,
   })
   if (taken.error) {
     console.error('ai_take_usage', taken.error.message)
@@ -744,7 +762,7 @@ async function handle(request: Request): Promise<Response> {
           .upsert({ user_id: user.id, kind: body.kind, key, result, model })
         if (stored.error) console.error('ai_cache', stored.error.message)
       }
-      return reply({ ok: true, result, cached: false, remaining: taken.data })
+      return reply({ ok: true, result, cached: false, remaining: taken.data, limit: userLimit, owner: isOwner })
     } catch (error) {
       const timedOut = (error as Error).name === 'TimeoutError'
       const code = error instanceof AiError ? error.code : timedOut ? 'busy' : 'failed'

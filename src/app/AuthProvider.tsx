@@ -5,7 +5,7 @@ import { supabase } from '@/lib/supabase'
 interface AuthContextType {
   user: User | null
   loading: boolean
-  signInWithEmail: (email: string) => Promise<void>
+  signInWithEmail: (email: string, captchaToken?: string) => Promise<void>
   signOut: () => Promise<void>
 }
 
@@ -30,10 +30,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => subscription.unsubscribe()
   }, [])
 
-  async function signInWithEmail(email: string) {
+  async function signInWithEmail(email: string, captchaToken?: string) {
     const { error } = await supabase.auth.signInWithOtp({
       email,
-      options: { emailRedirectTo: window.location.origin },
+      options: { emailRedirectTo: window.location.origin, ...(captchaToken && { captchaToken }) },
     })
     if (error) throw error
   }

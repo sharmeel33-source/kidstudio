@@ -1,11 +1,14 @@
 /** Talking to the ai-advisor Edge Function, and keeping its words safe to show. */
 import { z } from 'zod'
 import { supabase } from '@/lib/supabase'
+import { setAiUsage } from './aiUsage'
 
 const replySchema = z.object({
   ok: z.boolean(),
   code: z.string().optional(),
   result: z.unknown().optional(),
+  remaining: z.number().optional(),
+  limit: z.number().optional(),
 })
 
 export const AI_MESSAGES: Record<string, string> = {
@@ -36,7 +39,11 @@ export async function askAdvisor<T>(
       return fail(status === 404 ? 'not_set_up' : status === 401 ? 'signed_out' : 'failed')
     }
     const reply = replySchema.parse(data)
-    if (!reply.ok) return fail(reply.code)
+    if (!reply.ok) {
+      if (reply.code === 'limit') setAiUsage({ remaining: 0 })
+      return fail(reply.code)
+    }
+    if (reply.remaining !== undefined) setAiUsage({ remaining: reply.remaining, limit: reply.limit })
     return { ok: true, result: result.parse(reply.result) }
   } catch {
     return fail()
