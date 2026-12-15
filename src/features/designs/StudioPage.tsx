@@ -471,7 +471,11 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
                     type="button"
                     onClick={toggleCloseUp}
                     aria-label={closeUp ? 'Back to the full shirt' : 'Close-up of the selected logo'}
-                    className={`absolute right-3 z-20 flex w-[52px] flex-col items-center justify-center gap-0.5 rounded-2xl border border-border bg-surface/90 py-1.5 text-[10px] font-medium leading-tight text-text shadow-sm ${fullscreen ? 'top-[4.25rem]' : 'top-16'}`}
+                    style={{
+                      top: `calc(${fullscreen ? '4.25rem' : '4rem'} + env(safe-area-inset-top))`,
+                      right: 'max(0.75rem, env(safe-area-inset-right))',
+                    }}
+                    className="absolute z-20 flex w-[52px] flex-col items-center justify-center gap-0.5 rounded-2xl border border-border bg-surface/90 py-1.5 text-[10px] font-medium leading-tight text-text shadow-sm"
                   >
                     {closeUp ? <ZoomOut size={18} /> : <ZoomIn size={18} />}
                     {closeUp ? 'Full shirt' : 'Close-up'}

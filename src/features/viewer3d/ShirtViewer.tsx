@@ -1,4 +1,5 @@
-import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import { Canvas } from '@react-three/fiber'
 import { Loader2, Maximize2, X } from 'lucide-react'
 import ShirtScene, { type LogoControls, type ViewFocus } from './ShirtScene'
@@ -13,6 +14,13 @@ import type { ShirtSelection } from '@/features/garments/boys-shirt/config'
 import type { Trims } from '@/features/garments/boys-shirt/trims'
 import { toHex } from '@/features/advisor/colour'
 import { useFabricColours } from '@/features/advisor/pictures'
+
+/** How the host element sits in the page, and while it covers the screen (see ShirtViewer). */
+const HOST_IN_PAGE = 'width:100%;height:100%;border-radius:inherit;'
+const HOST_COVERING = [
+  'position:fixed', 'left:0', 'top:0', 'width:100%', 'height:100dvh', 'z-index:100', 'border-radius:0',
+  'touch-action:none', 'overscroll-behavior:contain',
+].join(';')
 
 /** The model's own cloth colour, used when no fabric is chosen. */
 const NO_FABRIC_HEX = '#e8ddd0'
@@ -43,10 +51,19 @@ export default function ShirtViewer({ fabric, selection, trims, className = '', 
 
   // ── full screen ────────────────────────────────────────────────────────────
   // Browsers that can make an element full screen use that (back / Esc leave it by themselves).
-  // iPhone Safari cannot, so there the SAME viewer is stretched over the whole page with CSS and the
-  // browser's back button closes it. It is never moved or re-created: a second WebGL canvas can
-  // fail on iPhone, which showed up as a blank viewer.
+  // iPhone Safari cannot, so there the viewer covers the whole screen and the browser's back button
+  // closes it. The viewer is drawn into ONE plain `host` element (a React portal). That element is
+  // simply moved in the page: to <body> to cover the screen (so no page ancestor, such as an
+  // animated wrapper with a transform, can shift `position: fixed`), and back again afterwards. It is
+  // the same DOM node, so the 3D canvas and its WebGL context are never re-created (a second canvas
+  // made the viewer go blank on iPhone).
   const rootRef = useRef<HTMLDivElement>(null)
+  const slotRef = useRef<HTMLDivElement>(null)
+  const [host] = useState(() => {
+    const element = document.createElement('div')
+    element.style.cssText = HOST_IN_PAGE
+    return element
+  })
   const [nativeFull, setNativeFull] = useState(false)
   const [coverPage, setCoverPage] = useState(false)
   const fullscreen = nativeFull || coverPage
@@ -60,6 +77,27 @@ export default function ShirtViewer({ fabric, selection, trims, className = '', 
       if (element && document.fullscreenElement === element) document.exitFullscreen().catch(() => {})
     }
   }, [])
+
+  /** the covering size: dynamic viewport height, or the visual viewport on browsers without dvh */
+  const sizeHost = useCallback(() => {
+    if (typeof CSS !== 'undefined' && CSS.supports('height', '100dvh')) return
+    host.style.height = `${window.visualViewport?.height ?? window.innerHeight}px`
+  }, [host])
+
+  useLayoutEffect(() => {
+    const slot = slotRef.current
+    if (!slot) return
+    if (coverPage) {
+      host.style.cssText = HOST_COVERING
+      document.body.appendChild(host)
+      sizeHost()
+    } else {
+      host.style.cssText = HOST_IN_PAGE
+      slot.appendChild(host)
+    }
+  }, [coverPage, host, sizeHost])
+
+  useEffect(() => () => { host.remove() }, [host])
 
   const enterFullscreen = useCallback(async () => {
     const element = rootRef.current
@@ -91,6 +129,7 @@ export default function ShirtViewer({ fabric, selection, trims, className = '', 
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') exitFullscreen() }
     window.addEventListener('popstate', close)
     window.addEventListener('keydown', onKey)
+    window.visualViewport?.addEventListener('resize', sizeHost)
     const previous = document.body.style.overflow
     document.body.style.overflow = 'hidden' // the page behind must not scroll
     document.documentElement.classList.add('viewer-cover') // hides the menus (see index.css)
@@ -98,9 +137,10 @@ export default function ShirtViewer({ fabric, selection, trims, className = '', 
       document.documentElement.classList.remove('viewer-cover')
       window.removeEventListener('popstate', close)
       window.removeEventListener('keydown', onKey)
+      window.visualViewport?.removeEventListener('resize', sizeHost)
       document.body.style.overflow = previous
     }
-  }, [coverPage, exitFullscreen])
+  }, [coverPage, exitFullscreen, sizeHost])
 
   // Safari does not always tell the page that the viewer changed size (rotating, toolbars sliding,
   // entering or leaving full screen), so the 3D view is told to measure itself again.
@@ -165,16 +205,13 @@ export default function ShirtViewer({ fabric, selection, trims, className = '', 
     tile?.heightCm ?? null,
   )
 
-  const rootClass = coverPage
-    ? 'fixed left-0 top-0 z-[100] h-dvh w-full'
-    : nativeFull ? 'h-full w-full' : `rounded-2xl ${className}`
   const reserve = fullscreen ? BAR_RESERVE_COMPACT : BAR_RESERVE
 
   const viewer = (
     // Warm studio-backdrop gradient — canvas is transparent so this shows through
     <div
       ref={rootRef}
-      className={`relative overflow-hidden ${rootClass}`}
+      className="relative h-full w-full overflow-hidden rounded-[inherit]"
       style={{
         background: 'radial-gradient(ellipse at 50% 22%, #f5ede0 0%, #faf7f2 55%, #e9dfd0 100%)',
       }}
@@ -251,20 +288,19 @@ export default function ShirtViewer({ fabric, selection, trims, className = '', 
         onClick={fullscreen ? exitFullscreen : enterFullscreen}
         aria-label={fullscreen ? 'Close full screen' : 'Show the shirt full screen'}
         title={fullscreen ? 'Close' : 'Full screen'}
-        className={`absolute right-3 top-3 z-20 flex items-center justify-center rounded-full border border-border bg-surface/90 text-text shadow-sm ${fullscreen ? 'h-12 w-12' : 'h-11 w-11'}`}
+        style={{ top: 'max(0.75rem, env(safe-area-inset-top))', right: 'max(0.75rem, env(safe-area-inset-right))' }}
+        className={`absolute z-20 flex items-center justify-center rounded-full border border-border bg-surface/90 text-text shadow-sm ${fullscreen ? 'h-12 w-12' : 'h-11 w-11'}`}
       >
         {fullscreen ? <X size={22} /> : <Maximize2 size={18} />}
       </button>
     </div>
   )
 
-  // While the viewer covers the page it is out of the normal flow, so an empty frame of the same
-  // size keeps the page (and the scroll position) where it was. The viewer itself keeps the same
-  // place in the tree, so it is never re-created.
+  // The slot keeps its size in the page while the host (and the viewer in it) is moved to <body>,
+  // so the page and its scroll position stay put.
   return (
-    <>
-      {coverPage && <div className={`rounded-2xl ${className}`} aria-hidden />}
-      {viewer}
-    </>
+    <div ref={slotRef} className={`relative rounded-2xl ${className}`}>
+      {createPortal(viewer, host)}
+    </div>
   )
 }

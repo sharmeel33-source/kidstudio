@@ -308,10 +308,13 @@ DONE and tested (9 Dec 2026). No SQL was needed for any of them.
 
 ### 3D viewer on phones (16 Dec 2026)
 - Full screen: small icon top right of the viewer (`ShirtViewer.tsx`). Uses the browser's Fullscreen
-  API where it exists; on iPhone Safari (no element fullscreen) the SAME viewer is stretched over the
-  page with CSS (`fixed`, `html.viewer-cover` hides the menus), with a history entry so the browser's
-  back button closes it. NEVER move or re-create the canvas (a portal made the viewer go blank on
-  iPhone: a second WebGL context). The viewer re-measures itself after entering/leaving full screen and
+  API where it exists; on iPhone Safari (no element fullscreen) the viewer covers the screen, with a
+  history entry so the browser's back button closes it. HOW (do not change lightly): the viewer is a React
+  portal into one plain `host` DOM element; for full screen that same element is moved to `<body>` with
+  `position:fixed; 100dvh` (so an animated page wrapper's transform cannot offset it, which happened with
+  `fixed` inside the page), and moved back afterwards. The canvas is the same DOM node, so there is no new
+  WebGL context (re-creating the canvas made the viewer blank on iPhone). `html.viewer-cover` hides the menus
+  and the body does not scroll. The viewer re-measures itself after entering/leaving full screen and
   on rotation, and restarts its canvas if WebGL is lost and not restored (`canvasKey`). The Close (X),
   Front/Back/Side/360 (compact) and Close-up stay available. Extra buttons are passed in through the
   viewer's `overlay` prop so they also show in full screen.
