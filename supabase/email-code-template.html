@@ -1,0 +1,26 @@
+<!--
+  Paste this into the Supabase email templates (Authentication -> Emails -> Templates):
+    1. "Magic Link"      (sent to people who already have an account)
+    2. "Confirm signup"  (sent to a person's FIRST sign-in; the app creates the account on the spot)
+  Subject line for both: Your KIDSTUDIO sign-in code
+  It has the code and NO link on purpose: an installed iPhone app cannot be signed in by a link.
+  Keep {{ .Token }} exactly as written. Do not add other numbers to the text (phones read the digits
+  near the word "code" to offer them above the keyboard).
+-->
+<div style="font-family: Arial, Helvetica, sans-serif; max-width: 420px; margin: 0 auto; padding: 28px 24px; color: #2B2A28; background-color: #FAF7F2;">
+  <h1 style="font-family: Georgia, 'Times New Roman', serif; font-size: 24px; font-weight: 600; margin: 0 0 2px;">
+    KIDSTUDIO <span style="color: #C8743C;">AI</span>
+  </h1>
+  <p style="font-size: 14px; color: #7A746B; margin: 0 0 24px;">From fabric to finished fashion</p>
+
+  <p style="font-size: 16px; margin: 0 0 12px;">Your sign-in code is:</p>
+
+  <p style="font-size: 36px; font-weight: bold; letter-spacing: 8px; color: #C8743C; margin: 0 0 20px;">{{ .Token }}</p>
+
+  <p style="font-size: 16px; line-height: 1.5; margin: 0 0 12px;">
+    Open the KIDSTUDIO app and type this code in the box. The code works only once, and only for a short time.
+  </p>
+  <p style="font-size: 14px; line-height: 1.5; color: #7A746B; margin: 0;">
+    If you did not ask for this code, you can ignore this email.
+  </p>
+</div>

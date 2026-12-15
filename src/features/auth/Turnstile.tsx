@@ -30,18 +30,25 @@ function loadScript(): Promise<void> {
 
 interface Props {
   onToken: (token: string | null) => void
+  /** the check could not load or run (offline, blocked): the page can offer a retry */
+  onError?: () => void
   /** change this number to ask for a fresh check (a token works only once) */
   resetKey: number
 }
 
-export default function Turnstile({ onToken, resetKey }: Props) {
+export default function Turnstile({ onToken, onError, resetKey }: Props) {
   const box = useRef<HTMLDivElement>(null)
   const widget = useRef<string | null>(null)
   const report = useRef(onToken)
   report.current = onToken
+  const fail = useRef(onError)
+  fail.current = onError
 
+  // (re)draws the check on mount and every time resetKey changes (a token works only once, and
+  // a failed load can be retried the same way)
   useEffect(() => {
     if (!TURNSTILE_SITE_KEY || !box.current) return
+    if (resetKey > 0) report.current(null)
     let gone = false
     loadScript().then(() => {
       if (gone || !box.current || !window.turnstile) return
@@ -49,18 +56,15 @@ export default function Turnstile({ onToken, resetKey }: Props) {
         sitekey: TURNSTILE_SITE_KEY,
         callback: (token: string) => report.current(token),
         'expired-callback': () => report.current(null),
-        'error-callback': () => report.current(null),
+        'error-callback': () => { report.current(null); fail.current?.() },
+        'timeout-callback': () => report.current(null),
       })
-    }).catch(() => report.current(null))
+    }).catch(() => { report.current(null); fail.current?.() })
     return () => {
       gone = true
       if (widget.current) window.turnstile?.remove(widget.current)
       widget.current = null
     }
-  }, [])
-
-  useEffect(() => {
-    if (resetKey > 0 && widget.current) { report.current(null); window.turnstile?.reset(widget.current) }
   }, [resetKey])
 
   if (!TURNSTILE_SITE_KEY) return null

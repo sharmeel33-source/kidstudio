@@ -5,7 +5,10 @@ import { supabase } from '@/lib/supabase'
 interface AuthContextType {
   user: User | null
   loading: boolean
-  signInWithEmail: (email: string, captchaToken?: string) => Promise<void>
+  /** emails a 6-digit code (no link) */
+  sendEmailCode: (email: string, captchaToken?: string) => Promise<void>
+  /** signs in with the code from the email (the security check is needed only when sending) */
+  verifyEmailCode: (email: string, code: string) => Promise<void>
   signOut: () => Promise<void>
 }
 
@@ -19,6 +22,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     supabase.auth.getSession().then(({ data: { session } }) => {
       setUser(session?.user ?? null)
       setLoading(false)
+      // best effort: ask the browser not to clear this app's saved sign-in when storage is tight
+      if (session) void navigator.storage?.persist?.().catch(() => undefined)
     })
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
@@ -30,11 +35,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => subscription.unsubscribe()
   }, [])
 
-  async function signInWithEmail(email: string, captchaToken?: string) {
+  async function sendEmailCode(email: string, captchaToken?: string) {
     const { error } = await supabase.auth.signInWithOtp({
       email,
-      options: { emailRedirectTo: window.location.origin, ...(captchaToken && { captchaToken }) },
+      // no emailRedirectTo: the email carries a code, not a link
+      options: { ...(captchaToken && { captchaToken }) },
     })
+    if (error) throw error
+  }
+
+  async function verifyEmailCode(email: string, code: string) {
+    const { error } = await supabase.auth.verifyOtp({ email, token: code, type: 'email' })
     if (error) throw error
   }
 
@@ -44,7 +55,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, signInWithEmail, signOut }}>
+    <AuthContext.Provider value={{ user, loading, sendEmailCode, verifyEmailCode, signOut }}>
       {children}
     </AuthContext.Provider>
   )
