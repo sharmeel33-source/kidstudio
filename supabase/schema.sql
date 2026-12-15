@@ -67,6 +67,7 @@ create table if not exists public.logos (
   created_at     timestamptz default now() not null
 );
 
+grant select, insert, update, delete on public.logos to authenticated;
 alter table public.logos enable row level security;
 
 create policy "Users can manage own logos"
@@ -467,7 +468,10 @@ alter table public.profiles
     check (char_length(brand_name) <= 60);
 
 -- profiles never had grants; the app may read, add and change only its own row
-grant select, insert, update on public.profiles to authenticated;
+grant select on public.profiles to authenticated;
+grant insert (id, full_name, business_name, brand_name) on public.profiles to authenticated;
+grant update (id, full_name, business_name, brand_name) on public.profiles to authenticated;
+-- (column-level on purpose: the owner flag added later must never be writable by the app)
 alter table public.profiles enable row level security;
 
 drop policy if exists "Users can add own profile" on public.profiles;

@@ -341,6 +341,7 @@ DONE and tested (9 Dec 2026). No SQL was needed for any of them.
 - Lesson: every new table needs BOTH grants for `authenticated` AND Row Level Security
   with policies. New storage buckets need policies too.
 - After any database change, give me the exact SQL to run (file path + the SQL itself).
+- "permission denied for table X" in the app = a missing grant. `supabase/fix-grants.sql` (safe to re-run) restores the right grants on every app table. No SQL file revokes grants on `designs`; the cause on the live project was not found in the files (16 Dec 2026), so the live grants were probably never in place or were lost outside our SQL. `profiles` uses COLUMN-level grants and a trigger so `is_owner` can never be written by the app; never use a table-wide `grant ... on public.profiles`.
 - AI keys are stored only as Supabase Edge Function secrets: `GEMINI_API_KEY`,
   `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` (Workers AI permission only).
   Never put them in the code, `.env.local`, CLAUDE.md or git.
