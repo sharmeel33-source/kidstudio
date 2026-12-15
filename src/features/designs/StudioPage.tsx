@@ -457,7 +457,7 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
                 patch(id, { area, x_mm: x, y_mm: y, position: 'custom' })
               },
             }}
-            className="h-[46dvh] w-full rounded-none lg:h-[calc(100dvh-6rem)] lg:rounded-r-2xl"
+            className="h-[52dvh] w-full rounded-none lg:h-[calc(100dvh-6rem)] lg:rounded-r-2xl"
             overlay={({ fullscreen }) => (
               <>
                 {previewing && (

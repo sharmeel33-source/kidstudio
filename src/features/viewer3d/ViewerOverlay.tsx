@@ -15,16 +15,16 @@ const PRESETS: { key: PresetName; label: string }[] = [
 ]
 
 /** Height of the bar plus the gap under it, in px. The 3D view keeps the shirt clear of this strip. */
-export const BAR_RESERVE = 72
-export const BAR_RESERVE_COMPACT = 62
+export const BAR_RESERVE = 64
+export const BAR_RESERVE_COMPACT = 56
 
 export default function ViewerOverlay({ activePreset, onPreset, compact = false }: Props) {
   const is360 = activePreset === 'auto'
 
   return (
-    <div className={`absolute left-1/2 -translate-x-1/2 flex items-center rounded-full py-1.5 ${compact ? 'gap-1 px-1.5' : 'gap-1.5 px-2'}`}
+    <div className={`absolute left-1/2 -translate-x-1/2 flex items-center rounded-full py-1 ${compact ? 'gap-1 px-1.5' : 'gap-1.5 px-2'}`}
       style={{
-        bottom: `max(${compact ? '0.625rem' : '1rem'}, env(safe-area-inset-bottom))`,
+        bottom: `max(${compact ? '0.5rem' : '0.75rem'}, env(safe-area-inset-bottom))`,
         backgroundColor: 'rgba(250,247,242,0.88)',
         backdropFilter: 'blur(8px)',
         boxShadow: '0 2px 12px rgba(0,0,0,0.12)',

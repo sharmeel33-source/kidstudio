@@ -19,20 +19,25 @@ export const CAMERA_PRESETS: Record<Exclude<PresetName, 'auto'>, CameraPreset> =
 
 export const DEFAULT_PRESET: PresetName = 'front'
 
+/** Closest the fit may come on a phone-sized viewer. */
+const PHONE_NEAREST = 1.9
+
 const HALF_FOV = (23 * Math.PI) / 180 // the camera's vertical field of view is 46 degrees
 /** Half the shirt's height and width in the viewer (model size x VIEW_SCALE), with a little air. */
-const SHIRT_HALF_HEIGHT = 0.78
-const SHIRT_HALF_WIDTH = 0.85
+const SHIRT_HALF_HEIGHT = 0.74
+const SHIRT_HALF_WIDTH = 0.8
 
 /**
  * How far back the camera must be for the WHOLE shirt to show above the controls.
  * `reserve` is the strip at the bottom (px) that the Front/Back/Side bar covers.
- * Never closer than the usual distance, so large screens look as before.
+ * On phones (narrow viewers) the shirt is fitted tightly so it fills the viewer; on wide screens the
+ * camera never comes closer than the usual distance, so they look as before.
  */
 export function fitDistance(width: number, height: number, reserve: number): number {
   if (width < 1 || height < 1) return DIST
   const usable = Math.max(0.4, (height - reserve) / height)
   const byHeight = SHIRT_HALF_HEIGHT / (Math.tan(HALF_FOV) * usable)
   const byWidth = SHIRT_HALF_WIDTH / (Math.tan(HALF_FOV) * (width / height))
-  return Math.round(Math.max(DIST, byHeight, byWidth) * 20) / 20
+  const nearest = width < 700 ? PHONE_NEAREST : DIST
+  return Math.round(Math.max(nearest, byHeight, byWidth) * 20) / 20
 }

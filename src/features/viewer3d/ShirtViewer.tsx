@@ -1,8 +1,8 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { Canvas } from '@react-three/fiber'
-import { Loader2, Maximize2, X } from 'lucide-react'
-import ShirtScene, { type LogoControls, type ViewFocus } from './ShirtScene'
+import { Info, Loader2, Maximize2, Minimize2, X } from 'lucide-react'
+import ShirtScene, { type LogoControls, type ViewFocus, type ViewMemory } from './ShirtScene'
 import type { CaptureFn } from './ThumbnailCapture'
 import ViewerOverlay, { BAR_RESERVE, BAR_RESERVE_COMPACT } from './ViewerOverlay'
 import ViewerErrorBoundary from './ViewerErrorBoundary'
@@ -77,6 +77,23 @@ export default function ShirtViewer({ fabric, selection, trims, className = '', 
       if (element && document.fullscreenElement === element) document.exitFullscreen().catch(() => {})
     }
   }, [])
+
+  // Going into full screen changes the camera (new shape, new fit, the user may orbit). Coming back,
+  // the view that was on screen before is restored, so the shirt never stays at an odd angle.
+  const viewRef = useRef<ViewMemory | null>(null)
+  const wasFull = useRef(false)
+  const presetBefore = useRef<PresetName | null>(null)
+  useEffect(() => {
+    if (fullscreen && !wasFull.current) {
+      viewRef.current?.save()
+      presetBefore.current = activePreset
+    } else if (!fullscreen && wasFull.current) {
+      viewRef.current?.restore()
+      setActivePreset(presetBefore.current)
+    }
+    wasFull.current = fullscreen
+    // only the change of full screen matters here, not the preset itself
+  }, [fullscreen]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /** the covering size: dynamic viewport height, or the visual viewport on browsers without dvh */
   const sizeHost = useCallback(() => {
@@ -166,6 +183,7 @@ export default function ShirtViewer({ fabric, selection, trims, className = '', 
   // it back, the viewer is started again, which keeps the design and the camera view choice.
   const [canvasKey, setCanvasKey] = useState(0)
   const [contextLost, setContextLost] = useState(false)
+  const [noteOpen, setNoteOpen] = useState(false)
   const lostTimer = useRef<number | undefined>(undefined)
   const glRef = useRef<WebGLRenderingContext | WebGL2RenderingContext | null>(null)
   const restart = useCallback(() => {
@@ -233,12 +251,21 @@ export default function ShirtViewer({ fabric, selection, trims, className = '', 
       )}
 
       {tile?.isExample && (
-        <p
-          className="absolute left-3 top-3 z-10 max-w-[calc(100%-4.5rem)] rounded-2xl px-3 py-1.5 text-xs"
-          style={{ fontFamily: 'var(--font-sans)', backgroundColor: 'var(--color-accent-soft)', color: 'var(--color-text)' }}
+        // small on phones: a short chip that opens the full sentence when tapped
+        <button
+          type="button"
+          onClick={() => setNoteOpen(open => !open)}
+          aria-expanded={noteOpen}
+          className="absolute z-10 flex max-w-[calc(100%-8rem)] items-start gap-1 rounded-2xl px-2 py-1 text-left text-[11px] leading-snug"
+          style={{
+            top: 'max(0.75rem, env(safe-area-inset-top))',
+            left: 'max(0.75rem, env(safe-area-inset-left))',
+            fontFamily: 'var(--font-sans)', backgroundColor: 'var(--color-accent-soft)', color: 'var(--color-text)',
+          }}
         >
-          Scale is an example only. Edit the fabric to add its real size.
-        </p>
+          <Info size={12} className="mt-px shrink-0" />
+          {noteOpen ? 'Scale is an example only. Edit the fabric to add its real size.' : 'Example scale'}
+        </button>
       )}
 
       {/* R3F Canvas — alpha:true so CSS gradient shows as background */}
@@ -272,6 +299,7 @@ export default function ShirtViewer({ fabric, selection, trims, className = '', 
               }}
               captureRef={captureRef}
               bottomReserve={reserve}
+              viewRef={viewRef}
             />
           </Suspense>
         </Canvas>
@@ -282,17 +310,45 @@ export default function ShirtViewer({ fabric, selection, trims, className = '', 
 
       {overlay?.({ fullscreen })}
 
-      {/* Full screen on / off, top right */}
-      <button
-        type="button"
-        onClick={fullscreen ? exitFullscreen : enterFullscreen}
-        aria-label={fullscreen ? 'Close full screen' : 'Show the shirt full screen'}
-        title={fullscreen ? 'Close' : 'Full screen'}
+      {/* Full screen on / off, top right: dark with a white icon so it is easy to see and hit.
+          In full screen: a shrink button and a big Close (X), both leaving full screen. */}
+      <div
+        className="absolute z-30 flex items-center gap-2"
         style={{ top: 'max(0.75rem, env(safe-area-inset-top))', right: 'max(0.75rem, env(safe-area-inset-right))' }}
-        className={`absolute z-20 flex items-center justify-center rounded-full border border-border bg-surface/90 text-text shadow-sm ${fullscreen ? 'h-12 w-12' : 'h-11 w-11'}`}
       >
-        {fullscreen ? <X size={22} /> : <Maximize2 size={18} />}
-      </button>
+        {fullscreen ? (
+          <>
+            <button
+              type="button"
+              onClick={exitFullscreen}
+              aria-label="Leave full screen"
+              title="Leave full screen"
+              className="flex h-12 w-12 items-center justify-center rounded-full bg-text text-white shadow-md"
+            >
+              <Minimize2 size={20} />
+            </button>
+            <button
+              type="button"
+              onClick={exitFullscreen}
+              aria-label="Close full screen"
+              title="Close"
+              className="flex h-12 w-12 items-center justify-center rounded-full bg-text text-white shadow-md"
+            >
+              <X size={24} />
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            onClick={enterFullscreen}
+            aria-label="Show the shirt full screen"
+            title="Full screen"
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-text text-white shadow-md"
+          >
+            <Maximize2 size={18} />
+          </button>
+        )}
+      </div>
     </div>
   )
 

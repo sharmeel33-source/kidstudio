@@ -323,6 +323,11 @@ DONE and tested (9 Dec 2026). No SQL was needed for any of them.
   `camera.setViewOffset` by half the bar's strip (`BAR_RESERVE*` in `ViewerOverlay.tsx`; keep them in
   step with the bar's real height). The saved thumbnail uses its own camera and is unaffected.
 - Close-up is a small icon button under the full-screen icon, never over the shirt.
+- Buttons at the viewer's top right are dark with white icons (easy to see and hit); in full screen there
+  are two 48 px buttons (shrink and X), offset by the safe area. "Scale is an example" is a small chip that
+  opens its sentence when tapped. On phones the viewer is 52dvh high and `fitDistance()` fits the shirt
+  tightly (as close as 1.9); wide screens keep 2.8. Entering full screen remembers the camera and preset,
+  leaving restores them (`ViewMemory` in `ShirtScene.tsx`).
 
 ### Logo placement (Phase 4)
 - Logos are drawn in the garment's pattern space (not projected decals), so cm are true
