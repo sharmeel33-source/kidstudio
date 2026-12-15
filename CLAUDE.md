@@ -163,16 +163,24 @@ STAGE 2 IS COMPLETE (Features 1-5 tested by me, 10 Dec 2026; chat skipped for no
 NOW: Phase 6 (size chart engine), built in steps, each tested by me, then committed and
 pushed. DONE and tested (10 Dec 2026): 6a SQL + pure logic, 6b chart page (`/sizes`),
 6c draft → proposed → approved, ticking warnings as seen, version history and compare.
-6d BUILT (12 Dec 2026, awaiting my test): size chart picker at the top of the Shirt tab,
+6d DONE and tested (15 Dec 2026): size chart picker at the top of the Shirt tab,
 "Choose a size chart"/"Switch" buttons in Ready for factory?, pocket ❌ clears only when the
 linked approved chart has all four pocket points in every size, placement standards panel on
 the chart page (sizes matched by identical name only; `sizing/link.ts`, `StandardsPanel.tsx`).
 NEXT: 6e AI chart photo reader (redeploy needed).
-INTERRUPT (12 Dec 2026): fabric upload fixes for real multi-colour plaids, in stages A-D, each
-tested by me. A DONE and tested 15 Dec 2026 (lighting keeps colours + Before/After, size sanity warnings, no silent
-10 cm ruler default, thin logo border-line cleanup; size warning mentions ruler marks only when the ruler was used); B photo quality check, C plaid
-bands (show me C's plan first), D AI pattern guide (redeploy) still to do. See "Size charts" below. Checks: `npm run build` and `npm test`. Don't start the dev
-server. Commit and push after each feature.
+INTERRUPT (12 Dec 2026): fabric upload fixes. A DONE and tested (15 Dec 2026: lighting keeps
+colours + Before/After, size sanity warnings, no silent 10 cm ruler default, logo border-line
+cleanup, ruler-marks wording). B BUILT 15 Dec 2026, awaiting my test: photo quality check
+(`processing/quality.ts`, `editor/QualityNotice.tsx`; warnings only, Retake / Carry on anyway;
+limits in `LIMITS` are rules of thumb to tune with real photos).
+NOW (15 Dec 2026): LAUNCH TODAY. Order: (1) Stage B, (2) pre-launch protection (Turnstile
+CAPTCHA, per-user daily AI limit 20 with "X left today", owner role, AI privacy note at
+sign-up), (3) compress the GLB, (4) Cloudflare Pages prep (env vars, SPA routing, deploy steps).
+AFTER LAUNCH: Stage C (plaid bands, show plan first), Stage D (AI pattern guide), 6e (AI chart
+photo reader), Phase 7 (tech pack; do NOT wait for the real size chart: use "to be confirmed"
+placeholders, never invented values, fill in later), marketing kit, more garments, Ask KIDSTUDIO
+chat. Checks: `npm run build` and `npm test`. Don't start the dev server. Commit and push
+after each step.
 
 ### Done in Stage 1
 - Buttons: colour (picker, swatches, match fabric), finish (matte, glossy, pearl, wood,

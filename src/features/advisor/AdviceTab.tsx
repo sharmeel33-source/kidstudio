@@ -107,6 +107,12 @@ const ICONS = {
   fail: <XCircle size={18} className="mt-0.5 shrink-0 text-danger" aria-label="Fix" />,
 }
 
+/** The default "Untitled design" name counts as no name. */
+export function hasRealName(name: string): boolean {
+  const n = name.trim().toLowerCase()
+  return n !== '' && n !== 'untitled design' && n !== 'untitled'
+}
+
 export default function AdviceTab(props: Props) {
   const { designName, fabric, placements, trims, logos, onWidth, chartLink, pocketChart, onChooseChart, onSwitchChart } = props
   const { standards, loading, error } = useStandards()
@@ -121,7 +127,7 @@ export default function AdviceTab(props: Props) {
       key: 'design',
       title: 'Design and fabric',
       checks: [
-        designName.trim()
+        hasRealName(designName)
           ? { id: 'name', level: 'ok', title: 'Design has a name' }
           : { id: 'name', level: 'warn', title: 'Name this design' },
         ...fabricChecks(fabric),
