@@ -194,7 +194,7 @@ redirect) and `verifyEmailCode` (verifyOtp type 'email'). Turnstile guards only 
 and resend gets a fresh check; verifying needs none); if it cannot load there is a "Try again" button. The session is kept
 (persistSession + autoRefreshToken in `lib/supabase.ts`) so a device signs in rarely. Supabase's email templates "Magic Link" AND
 "Confirm signup" (a first-time sign-in uses this one) must both contain `{{ .Token }}` and no link: text in
-`supabase/email-code-template.html`.
+`supabase/email-template.html (the whole file is the pasteable HTML; subject: "Your KIDSTUDIO sign-in code")`.
 AFTER LAUNCH, TOP ITEM (now even more important, since every sign-in is an email): set up custom SMTP (e.g. Resend or Brevo free tier) in Supabase BEFORE inviting users. Supabase's built-in email sender hit its rate limit (429 on /auth/v1/otp), so sign-in emails stop arriving.
 Also after launch: Stage C (plaid bands, show plan first), Stage D (AI pattern guide), 6e (AI chart
 photo reader), Phase 7 (tech pack; do NOT wait for the real size chart: use "to be confirmed"
