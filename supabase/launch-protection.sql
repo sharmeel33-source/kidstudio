@@ -1,0 +1,40 @@
+-- ═══════════════════════════════════════════════════════════════════════════
+-- LAUNCH PROTECTION. Run once in the Supabase SQL Editor. Safe to run again.
+-- 1. an owner flag on profiles that the app itself can never change
+-- 2. a function that tells the Edge Function how many AI requests are left
+-- ═══════════════════════════════════════════════════════════════════════════
+
+-- 1. owner flag --------------------------------------------------------------
+alter table public.profiles
+  add column if not exists is_owner boolean not null default false;
+
+-- The app may only read and change the ordinary columns. is_owner can be
+-- changed only here in the SQL Editor, never from the app. (id is included because the app saves with an upsert; RLS still pins it to your own row.)
+revoke insert, update on public.profiles from authenticated;
+grant insert (id, full_name, business_name, brand_name) on public.profiles to authenticated;
+grant update (id, full_name, business_name, brand_name) on public.profiles to authenticated;
+grant select on public.profiles to authenticated;
+grant select on public.profiles to service_role;
+
+-- 2. requests left today -----------------------------------------------------
+create or replace function public.ai_usage_left(p_user uuid, p_user_limit integer, p_total_limit integer)
+returns integer language plpgsql set search_path = public as $$
+declare
+  today    date := (now() at time zone 'America/Los_Angeles')::date;
+  mine     integer;
+  everyone integer;
+begin
+  select coalesce(sum(requests), 0),
+         coalesce(sum(requests) filter (where user_id = p_user), 0)
+    into everyone, mine
+    from ai_usage where day = today;
+  return greatest(0, least(p_user_limit - mine, p_total_limit - everyone));
+end;
+$$;
+
+revoke all on function public.ai_usage_left(uuid, integer, integer) from public, anon, authenticated;
+grant execute on function public.ai_usage_left(uuid, integer, integer) to service_role;
+
+-- 3. make yourself the owner (edit the email, then run this line on its own) --
+-- update public.profiles set is_owner = true
+--   where id = (select id from auth.users where email = 'YOUR-EMAIL-HERE');

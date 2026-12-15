@@ -1,4 +1,5 @@
 /** "Ready for factory?" checklist and fabric colours for the open design. */
+import AiLeft from './AiLeft'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, CheckCircle2, XCircle } from 'lucide-react'
@@ -154,6 +155,7 @@ export default function AdviceTab(props: Props) {
   return (
     <div className="flex flex-col gap-4">
       <SectionTitle>Ready for factory?</SectionTitle>
+      <div><AiLeft /></div>
       {loading ? (
         <div className="h-32 animate-pulse rounded-xl bg-surface-muted" />
       ) : (
