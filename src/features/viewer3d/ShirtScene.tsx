@@ -11,7 +11,7 @@ import { usePocketGeometries } from './usePocketGeometries'
 import type { ShirtSelection } from '@/features/garments/boys-shirt/config'
 import type { Trims } from '@/features/garments/boys-shirt/trims'
 import type { Area } from '@/features/garments/boys-shirt/placement'
-import { CAMERA_PRESETS, type PresetName } from './cameraPresets'
+import { CAMERA_PRESETS, fitDistance, type PresetName } from './cameraPresets'
 
 interface Props {
   texture: THREE.Texture | null
@@ -27,6 +27,8 @@ interface Props {
   onUserMove?: () => void
   logos?: LogoControls
   captureRef?: RefObject<CaptureFn | null>
+  /** height in px of the strip at the bottom covered by the view buttons */
+  bottomReserve?: number
 }
 
 export interface ViewFocus {
@@ -89,7 +91,7 @@ function RendererSetup() {
 }
 
 export default function ShirtScene({
-  texture, selection, trims, fabricHex, activePreset, autoRotate, focus, onUserMove, logos, captureRef,
+  texture, selection, trims, fabricHex, activePreset, autoRotate, focus, onUserMove, logos, captureRef, bottomReserve = 0,
 }: Props) {
   const controlsRef = useRef<OrbitControlsImpl | null>(null)
   const { camera, size: viewport } = useThree()
@@ -103,14 +105,25 @@ export default function ShirtScene({
     if (controlsRef.current) controlsRef.current.minDistance = 1.6
   }, [])
 
+  // The whole shirt must sit above the view buttons: step back if the screen is small, and
+  // slide the picture up by half the strip the buttons cover (a view offset moves only what
+  // is drawn, never the camera, so rotating and logo dragging are unaffected).
+  const distance = fitDistance(viewport.width, viewport.height, bottomReserve + 8)
+  useEffect(() => {
+    const view = camera as THREE.PerspectiveCamera
+    if (!view.isPerspectiveCamera) return
+    view.setViewOffset(viewport.width, viewport.height, 0, bottomReserve / 2, viewport.width, viewport.height)
+    return () => { view.clearViewOffset() }
+  }, [camera, viewport.width, viewport.height, bottomReserve])
+
   useEffect(() => {
     if (!activePreset) return
     // 360° carries on from where you are, unless that is zoomed in on a logo
     const zoomed = (controlsRef.current?.target.lengthSq() ?? 0) > 0.001
     if (activePreset === 'auto' && !zoomed) return
     const p = CAMERA_PRESETS[activePreset === 'auto' ? 'front' : activePreset]
-    goal.current = fullView(new THREE.Vector3(...p.position))
-  }, [activePreset])
+    goal.current = fullView(new THREE.Vector3(...p.position).setLength(distance))
+  }, [activePreset, distance]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!focus) return
@@ -125,7 +138,7 @@ export default function ShirtScene({
       }
       return
     }
-    const side = new THREE.Vector2(focus.x, focus.z).normalize().multiplyScalar(2.5)
+    const side = new THREE.Vector2(focus.x, focus.z).normalize().multiplyScalar(Math.max(2.5, distance - 0.3))
     goal.current = fullView(new THREE.Vector3(side.x, 0.15, side.y))
     // only a new request moves the camera, not a resized window
   }, [focus]) // eslint-disable-line react-hooks/exhaustive-deps

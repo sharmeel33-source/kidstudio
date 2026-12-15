@@ -4,6 +4,8 @@ import type { PresetName } from './cameraPresets'
 interface Props {
   activePreset: PresetName | null
   onPreset: (p: PresetName) => void
+  /** smaller buttons, used in full screen */
+  compact?: boolean
 }
 
 const PRESETS: { key: PresetName; label: string }[] = [
@@ -12,11 +14,15 @@ const PRESETS: { key: PresetName; label: string }[] = [
   { key: 'side',  label: 'Side'  },
 ]
 
-export default function ViewerOverlay({ activePreset, onPreset }: Props) {
+/** Height of the bar plus the gap under it, in px. The 3D view keeps the shirt clear of this strip. */
+export const BAR_RESERVE = 72
+export const BAR_RESERVE_COMPACT = 62
+
+export default function ViewerOverlay({ activePreset, onPreset, compact = false }: Props) {
   const is360 = activePreset === 'auto'
 
   return (
-    <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-2 py-1.5 rounded-full"
+    <div className={`absolute left-1/2 -translate-x-1/2 flex items-center rounded-full py-1.5 ${compact ? 'bottom-2.5 gap-1 px-1.5' : 'bottom-4 gap-1.5 px-2'}`}
       style={{
         backgroundColor: 'rgba(250,247,242,0.88)',
         backdropFilter: 'blur(8px)',
@@ -29,7 +35,7 @@ export default function ViewerOverlay({ activePreset, onPreset }: Props) {
           key={key}
           type="button"
           onClick={() => onPreset(key)}
-          className="min-h-[44px] px-3.5 rounded-full text-xs font-medium transition-colors"
+          className={`${compact ? 'min-h-[40px] px-3' : 'min-h-[44px] px-3.5'} rounded-full text-xs font-medium transition-colors`}
           style={{
             backgroundColor: activePreset === key ? 'var(--color-accent)' : 'transparent',
             color: activePreset === key ? '#fff' : 'var(--color-text-muted)',
@@ -43,7 +49,7 @@ export default function ViewerOverlay({ activePreset, onPreset }: Props) {
       <button
         type="button"
         onClick={() => onPreset(is360 ? 'front' : 'auto')}
-        className="flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-full text-xs font-medium transition-colors"
+        className={`flex items-center gap-1.5 ${compact ? 'min-h-[40px] px-3' : 'min-h-[44px] px-3.5'} rounded-full text-xs font-medium transition-colors`}
         style={{
           backgroundColor: is360 ? 'var(--color-accent)' : 'transparent',
           color: is360 ? '#fff' : 'var(--color-text-muted)',

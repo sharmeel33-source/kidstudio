@@ -306,6 +306,18 @@ DONE and tested (9 Dec 2026). No SQL was needed for any of them.
 - A new chest logo starts on the pocket; "Above pocket" moves it. Crossing a pocket
   edge, flap or hem warns, and the advisor never offers such a spot.
 
+### 3D viewer on phones (16 Dec 2026)
+- Full screen: small icon top right of the viewer (`ShirtViewer.tsx`). Uses the browser's Fullscreen
+  API where it exists; on iPhone Safari (no element fullscreen) the viewer is lifted into a portal
+  that covers the page, with a history entry so the browser's back button closes it. The Close (X),
+  Front/Back/Side/360 (compact) and Close-up stay available. Extra buttons are passed in through the
+  viewer's `overlay` prop so they also show in full screen.
+- The whole shirt must show above the Front/Back/Side bar: `fitDistance()` (`cameraPresets.ts`) steps
+  the camera back on short or narrow viewers, and the scene slides the picture up with
+  `camera.setViewOffset` by half the bar's strip (`BAR_RESERVE*` in `ViewerOverlay.tsx`; keep them in
+  step with the bar's real height). The saved thumbnail uses its own camera and is unaffected.
+- Close-up is a small icon button under the full-screen icon, never over the shirt.
+
 ### Logo placement (Phase 4)
 - Logos are drawn in the garment's pattern space (not projected decals), so cm are true
   to the cloth. Maths: `garments/surface.ts`, `garments/boys-shirt/placement.ts`,
