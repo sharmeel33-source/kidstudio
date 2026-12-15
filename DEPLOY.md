@@ -13,11 +13,12 @@ Everything here is free. Do the steps in order. Nothing secret goes in the code 
    `supabase/launch-protection.sql` (new today: owner flag + "AI requests left").
 2. Make yourself the owner: in the SQL Editor run (put YOUR email in):
    `update public.profiles set is_owner = true where id = (select id from auth.users where email = 'YOUR-EMAIL-HERE');`
-   Sign in once first so your profile exists. Owners get 200 AI requests a day, everyone else 20.
+   Sign in once first so your profile exists. (The owner flag only matters if you turn the per-user AI limit on.)
 3. Redeploy the AI function: Edge Functions > ai-advisor > Code > paste `supabase/functions/ai-advisor/index.ts` > Deploy.
    The secrets (`GEMINI_API_KEY`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`) stay as they are.
-   Optional secrets: `AI_DAILY_LIMIT` (default 20), `AI_OWNER_DAILY_LIMIT` (default 200),
-   `AI_TOTAL_DAILY_LIMIT` (default 100 for everyone together; raise it when you have more users).
+   Optional secrets: `AI_DAILY_LIMIT` (the per-user limit is OFF unless you set this above 0),
+   `AI_OWNER_DAILY_LIMIT` (default 200, only used when a per-user limit is on),
+   `AI_TOTAL_DAILY_LIMIT` (default 100 for everyone together, always on; raise it if your small team needs more).
    Check `AI_BACKUP_ONLY` is NOT set.
 
 ## 2. Turnstile keys (free CAPTCHA on sign-in)
@@ -54,7 +55,7 @@ Authentication > URL Configuration: Site URL = your Pages address. Add it to Red
 - Open the address on your phone: the sign-in page shows the security check and the AI note.
 - Sign in with the email link. Refresh on `/fabrics`: it must NOT show a 404.
 - Fabrics: add a fabric. Studio: open the 3D shirt (check it looks right), try an AI button
-  ("X of 20 AI requests left today" should show on Settings, Advice and Describe).
+  (with no per-user limit there is no "left today" counter).
 - Install to the home screen (Chrome menu > Add to Home screen).
 
 ## 6. Later

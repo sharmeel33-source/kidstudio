@@ -10,8 +10,8 @@
  * Prompts live here, so the app cannot use this function as a general AI proxy.
  *
  * Optional secrets: GEMINI_MODEL (tried first), GEMINI_FALLBACK_MODEL,
- * CLOUDFLARE_MODEL, AI_DAILY_LIMIT (per user, default 20), AI_OWNER_DAILY_LIMIT (the owner, default 200), AI_TOTAL_DAILY_LIMIT (everyone
- * together).
+ * CLOUDFLARE_MODEL, AI_DAILY_LIMIT (per user; OFF unless set above 0), AI_OWNER_DAILY_LIMIT (the owner when a per-user limit is on, default 200), AI_TOTAL_DAILY_LIMIT (everyone
+ * together, default 100, always on).
  *
  * Test switch for checking the Cloudflare backup: set the secret AI_BACKUP_ONLY
  * to "yes" to skip Gemini and saved answers, and log what the backup sees in the
@@ -475,8 +475,8 @@ function readImages(value: unknown): Image[] | null {
 }
 
 class AiError extends Error {
-  code: 'not_set_up' | 'busy' | 'failed'
-  constructor(code: 'not_set_up' | 'busy' | 'failed', message: string) {
+  code: 'not_set_up' | 'busy' | 'resting' | 'failed'
+  constructor(code: 'not_set_up' | 'busy' | 'resting' | 'failed', message: string) {
     super(message)
     this.code = code
   }
@@ -510,7 +510,9 @@ async function post(url: string, headers: Record<string, string>, body: object, 
 
   const detail = (await response.text()).slice(0, 500)
   const reason = `${response.status} ${detail}`
-  if (response.status === 429 || response.status === 503) throw new AiError('busy', reason)
+  // 429 = the free allowance of that service is used up; 503 = it is just busy
+  if (response.status === 429) throw new AiError('resting', reason)
+  if (response.status === 503) throw new AiError('busy', reason)
   if (response.status === 401 || response.status === 403 || /api[ _]?key/i.test(detail)) {
     throw new AiError('not_set_up', reason)
   }
@@ -666,17 +668,21 @@ async function handle(request: Request): Promise<Response> {
 
   const body = await request.json().catch(() => null)
 
-  // limits: ordinary users get AI_DAILY_LIMIT (20), the owner gets AI_OWNER_DAILY_LIMIT (200)
+  // Per-user limit: OFF unless the secret AI_DAILY_LIMIT is a number above 0.
+  // When it is on, the owner gets AI_OWNER_DAILY_LIMIT (default 200). The app-wide
+  // cap AI_TOTAL_DAILY_LIMIT (default 100) always applies.
   const profile = await db.from('profiles').select('is_owner').eq('id', user.id).maybeSingle()
   const isOwner = profile.data?.is_owner === true
-  const userLimit = isOwner
-    ? Number(Deno.env.get('AI_OWNER_DAILY_LIMIT') ?? 200)
-    : Number(Deno.env.get('AI_DAILY_LIMIT') ?? 20)
+  const perUser = Number(Deno.env.get('AI_DAILY_LIMIT'))
+  const userLimit: number | null = perUser > 0
+    ? (isOwner ? Number(Deno.env.get('AI_OWNER_DAILY_LIMIT') ?? 200) : perUser)
+    : null
+  const UNLIMITED = 1_000_000 // what the database function is given when there is no per-user limit
   const totalLimit = Number(Deno.env.get('AI_TOTAL_DAILY_LIMIT') ?? 100)
 
   // "how many are left today?" costs nothing
   if (body?.action === 'usage') {
-    const left = await db.rpc('ai_usage_left', { p_user: user.id, p_user_limit: userLimit, p_total_limit: totalLimit })
+    const left = await db.rpc('ai_usage_left', { p_user: user.id, p_user_limit: userLimit ?? UNLIMITED, p_total_limit: totalLimit })
     if (left.error) {
       console.error('ai_usage_left', left.error.message)
       return reply({ ok: false, code: 'not_set_up' })
@@ -715,7 +721,7 @@ async function handle(request: Request): Promise<Response> {
 
   const taken = await db.rpc('ai_take_usage', {
     p_user: user.id,
-    p_user_limit: userLimit,
+    p_user_limit: userLimit ?? UNLIMITED,
     p_total_limit: totalLimit,
   })
   if (taken.error) {
@@ -774,7 +780,8 @@ async function handle(request: Request): Promise<Response> {
   }
   console.error(`no model answered (${codes.join(', ') || 'none tried'}): the app shows the built-in checks`)
   await db.rpc('ai_refund_usage', { p_user: user.id })
-  return reply({ ok: false, code: codes.includes('busy') ? 'busy' : codes[0] ?? 'failed' })
+  const final = codes.includes('resting') && !codes.includes('busy') ? 'resting' : codes.includes('busy') ? 'busy' : codes[0] ?? 'failed'
+  return reply({ ok: false, code: final })
 }
 
 Deno.serve(async request => {

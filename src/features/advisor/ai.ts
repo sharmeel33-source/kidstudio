@@ -8,12 +8,15 @@ const replySchema = z.object({
   code: z.string().optional(),
   result: z.unknown().optional(),
   remaining: z.number().optional(),
-  limit: z.number().optional(),
+  limit: z.number().nullable().optional(),
 })
+
+const AI_RESTING = 'The AI is resting until tomorrow. The built-in checks still work.'
 
 export const AI_MESSAGES: Record<string, string> = {
   not_set_up: 'The AI is not set up yet, so these suggestions come from the built-in checks only.',
-  limit: 'Today’s free AI limit is used up. These suggestions come from the built-in checks. Try again tomorrow.',
+  limit: AI_RESTING,
+  resting: AI_RESTING,
   busy: 'The AI is busy right now. These suggestions come from the built-in checks. Try again in a minute.',
   signed_out: 'Please sign in again to use the AI.',
   failed: 'The AI could not answer. These suggestions come from the built-in checks.',
@@ -40,7 +43,6 @@ export async function askAdvisor<T>(
     }
     const reply = replySchema.parse(data)
     if (!reply.ok) {
-      if (reply.code === 'limit') setAiUsage({ remaining: 0 })
       return fail(reply.code)
     }
     if (reply.remaining !== undefined) setAiUsage({ remaining: reply.remaining, limit: reply.limit })
