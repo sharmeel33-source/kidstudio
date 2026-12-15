@@ -360,7 +360,7 @@ DONE and tested (9 Dec 2026). No SQL was needed for any of them.
 
 - Kids' proportions and sleeve lengths await the real size chart. The 3D model is not
   to kids' scale; never use it for measurements.
-- Compress the GLB (about 1.8 MB now) before launch.
+- GLB compressed 15 Dec 2026 (1.8 MB to 0.8 MB, meshopt: positions and UVs exact, normals 8-bit). After EVERY Blender export run `model-source/compress_glb.mjs` (instructions at its top), or the shipped model grows back. drei's `useGLTF` decodes meshopt by default.
 - Deploy to Cloudflare Pages (not done yet).
 - The app will be PUBLIC, with protection. This is a separate task, to be done before
   deploying online: CAPTCHA, per-user AI limits and an owner role. Sign-ups stay on.
