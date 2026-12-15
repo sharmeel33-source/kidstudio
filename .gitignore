@@ -38,3 +38,7 @@ model-source/previews/pockets.html
 # real fabric test photos: kept on this computer only
 model-source/*-test.jpg*
 model-source/*-test.JPG
+
+# icon option renders and their large Blender scenes (only app-icon.blend is kept as the source)
+model-source/icon-options/
+model-source/app-icon-maskable.blend
