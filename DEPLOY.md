@@ -1,8 +1,8 @@
 # Deploying KIDSTUDIO AI (launch checklist)
 
-**Status (15 Dec 2026): LIVE at https://kidstudio.sharmeel33.workers.dev** (Cloudflare Worker, builds and deploys automatically on every push to `main`).
-Done: Worker deploy with SPA fallback, build variables, Turnstile widget + hostnames, Supabase CAPTCHA on, Supabase Site/Redirect URLs, sign-in tested.
-**Still to do before inviting users: custom SMTP (section 6).** Supabase's built-in email sender already hit its rate limit (429 on `/auth/v1/otp`).
+**Status (16 Dec 2026): LIVE at https://kidstudio.sharmeel33.workers.dev** (Cloudflare Worker, builds and deploys automatically on every push to `main`).
+Done: Worker deploy with SPA fallback, build variables, Turnstile widget + hostnames, Supabase CAPTCHA on, Supabase Site/Redirect URLs, sign-in tested
+(emailed 6-digit code, also inside the iPhone home-screen app), **custom SMTP with Brevo set up and working** (the built-in sender had hit its rate limit, 429 on `/auth/v1/otp`).
 
 Everything here is free. Do the steps in order. Nothing secret goes in the code or in git.
 
@@ -60,15 +60,14 @@ Authentication > URL Configuration: Site URL = your Workers address. Add it to R
 
 ## 5. Test the live app
 - Open the address on your phone: the sign-in page shows the security check and the AI note.
-- Sign in with the email link. Refresh on `/fabrics`: it must NOT show a 404.
+- Sign in with the 6-digit code from the email (there is no sign-in link). Refresh on `/fabrics`: it must NOT show a 404.
 - Fabrics: add a fabric. Studio: open the 3D shirt (check it looks right), try an AI button
   (with no per-user limit there is no "left today" counter).
 - Install to the home screen (Chrome menu > Add to Home screen).
 
 ## 6. Later
 - Own domain: the Worker's Settings > Domains & Routes; add it to the Turnstile hostnames and Supabase URLs.
-- **FIRST, before inviting anyone: custom SMTP.** Supabase's built-in sender allows only a few emails an hour, and we already hit it (429 on `/auth/v1/otp`).
-  1. Make a free account at Resend or Brevo and verify a sending address (Resend needs a domain you own; Brevo can start from a verified single sender address).
-  2. Supabase > Authentication > Emails (or Settings > SMTP) > turn on Custom SMTP > paste host, port, username, password and the sender address/name.
-  3. Raise the email rate limit there (Authentication > Rate Limits) to suit a small team, then test a sign-in.
-  The SMTP password is a secret: it goes only into Supabase, never into code or git.
+- **Custom SMTP: DONE (Brevo, working).** Sign-in emails now go through Brevo instead of Supabase's built-in sender (which allowed only a few emails an hour).
+  The SMTP password is a secret: it lives only in Supabase (Authentication > Emails > SMTP), never in code or git.
+  If emails ever stop arriving: check Brevo's daily sending limit and the sender address first, then Supabase > Authentication > Rate Limits.
+- The sign-in email templates ("Magic Link" and "Confirm signup") must both hold the code, `{{ .Token }}`, and no link: the text is in `supabase/email-template.html`.
