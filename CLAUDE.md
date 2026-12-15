@@ -171,7 +171,7 @@ chart has all four pocket points in every size, placement standards panel on the
 Fabric upload fixes: Stage A done and tested (15 Dec: lighting keeps colours + Before/After, size sanity warnings, no
 silent 10 cm ruler default, logo border-line cleanup, ruler-marks wording). Stage B (photo quality check,
 `processing/quality.ts`, `editor/QualityNotice.tsx`; warnings only, Retake / Carry on anyway; the limits in `LIMITS` are
-rules of thumb to tune with real photos) is built and live; I have not confirmed testing it.
+rules of thumb to tune with real photos) is BUILT AND LIVE; I will confirm testing it later.
 
 **Sign-in is an emailed code only, no magic link (done and TESTED by me on the iPhone home-screen app, 16 Dec 2026).**
 Why: on iPhone the installed home-screen app has storage apart from Safari and email links always open in Safari.
@@ -207,10 +207,10 @@ available; "Scale is an example only" is a small "Example scale" info chip. How 
 browser tab: a flat K. Details and how to regenerate: see "App icon" below. After an icon change phone users must delete
 and re-add the home-screen app (phones cache the old icon).
 
-**AFTER LAUNCH, TOP ITEM (more important now that every sign-in is an email):** set up custom SMTP (e.g. Resend or Brevo
-free tier) in Supabase BEFORE inviting more users. Supabase's built-in email sender hit its rate limit (429 on
-/auth/v1/otp), so sign-in emails stop arriving.
-Also after launch, in this order of thinking: Stage C (plaid bands, show plan first), Stage D (AI pattern guide), 6e (AI
+**Custom SMTP is DONE (Brevo, working; set up by me, 16 Dec 2026).** Sign-in emails no longer use Supabase's built-in
+sender, which had hit its rate limit (429 on /auth/v1/otp). The SMTP password lives only in Supabase. Steps and
+troubleshooting: `DEPLOY.md` section 6.
+Next, in this order of thinking: Stage C (plaid bands, show plan first), Stage D (AI pattern guide), 6e (AI
 chart photo reader), Phase 7 (tech pack; do NOT wait for the real size chart: use "to be confirmed" placeholders, never
 invented values, fill in later), marketing kit, more garments, Ask KIDSTUDIO chat, own domain.
 
@@ -427,7 +427,7 @@ DONE and tested (9 Dec 2026). No SQL was needed for any of them.
 - Kids' proportions and sleeve lengths await the real size chart. The 3D model is not
   to kids' scale; never use it for measurements.
 - GLB compressed 15 Dec 2026 (1.8 MB to 0.8 MB, meshopt: positions and UVs exact, normals 8-bit). After EVERY Blender export run `model-source/compress_glb.mjs` (instructions at its top), or the shipped model grows back. drei's `useGLTF` decodes meshopt by default.
-- Deploy to Cloudflare: DONE 15 Dec 2026, live at https://kidstudio.sharmeel33.workers.dev. It is a Cloudflare WORKER with static assets (`wrangler.jsonc`, SPA fallback; `public/_headers`, `.node-version`; build command `npm run build`, deploy command `npx wrangler deploy`; `VITE_` values must be BUILD variables; steps in `DEPLOY.md`). Still to do: custom SMTP (see top after-launch item), own domain later.
+- Deploy to Cloudflare: DONE 15 Dec 2026, live at https://kidstudio.sharmeel33.workers.dev. It is a Cloudflare WORKER with static assets (`wrangler.jsonc`, SPA fallback; `public/_headers`, `.node-version`; build command `npm run build`, deploy command `npx wrangler deploy`; `VITE_` values must be BUILD variables; steps in `DEPLOY.md`). Custom SMTP (Brevo) DONE 16 Dec 2026. Still to do: own domain later.
 - The app will be PUBLIC, with protection. This is a separate task, to be done before
   deploying online: CAPTCHA, per-user AI limits and an owner role. Sign-ups stay on.
   As part of it, re-check the AI privacy terms: Gemini's free tier was accepted on the
