@@ -20,6 +20,7 @@ function Sidebar() {
 
   return (
     <aside
+      data-app-nav
       className="hidden md:flex flex-col fixed left-0 top-0 h-full w-56 z-30 border-r"
       style={{ backgroundColor: 'var(--color-surface)', borderColor: 'var(--color-border)' }}
     >
@@ -106,6 +107,7 @@ function Sidebar() {
 function BottomNav() {
   return (
     <nav
+      data-app-nav
       className="md:hidden fixed bottom-0 left-0 right-0 z-30 border-t flex items-center"
       style={{
         backgroundColor: 'var(--color-surface)',
