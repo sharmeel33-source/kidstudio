@@ -1,5 +1,4 @@
 import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { createPortal } from 'react-dom'
 import { Canvas } from '@react-three/fiber'
 import { Loader2, Maximize2, X } from 'lucide-react'
 import ShirtScene, { type LogoControls, type ViewFocus } from './ShirtScene'
@@ -44,8 +43,9 @@ export default function ShirtViewer({ fabric, selection, trims, className = '', 
 
   // ── full screen ────────────────────────────────────────────────────────────
   // Browsers that can make an element full screen use that (back / Esc leave it by themselves).
-  // iPhone Safari cannot, so there the viewer covers the whole page instead, and the browser's
-  // back button closes it.
+  // iPhone Safari cannot, so there the SAME viewer is stretched over the whole page with CSS and the
+  // browser's back button closes it. It is never moved or re-created: a second WebGL canvas can
+  // fail on iPhone, which showed up as a blank viewer.
   const rootRef = useRef<HTMLDivElement>(null)
   const [nativeFull, setNativeFull] = useState(false)
   const [coverPage, setCoverPage] = useState(false)
@@ -93,12 +93,67 @@ export default function ShirtViewer({ fabric, selection, trims, className = '', 
     window.addEventListener('keydown', onKey)
     const previous = document.body.style.overflow
     document.body.style.overflow = 'hidden' // the page behind must not scroll
+    document.documentElement.classList.add('viewer-cover') // hides the menus (see index.css)
     return () => {
+      document.documentElement.classList.remove('viewer-cover')
       window.removeEventListener('popstate', close)
       window.removeEventListener('keydown', onKey)
       document.body.style.overflow = previous
     }
   }, [coverPage, exitFullscreen])
+
+  // Safari does not always tell the page that the viewer changed size (rotating, toolbars sliding,
+  // entering or leaving full screen), so the 3D view is told to measure itself again.
+  useEffect(() => {
+    let timer: number | undefined
+    const nudge = () => {
+      window.requestAnimationFrame(() => window.dispatchEvent(new Event('resize')))
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => window.dispatchEvent(new Event('resize')), 350)
+    }
+    nudge()
+    if (!fullscreen) return () => window.clearTimeout(timer)
+    window.addEventListener('orientationchange', nudge)
+    window.visualViewport?.addEventListener('resize', nudge)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('orientationchange', nudge)
+      window.visualViewport?.removeEventListener('resize', nudge)
+    }
+  }, [fullscreen])
+
+  // If the phone takes the 3D drawing surface away (it does this to save memory) and does not give
+  // it back, the viewer is started again, which keeps the design and the camera view choice.
+  const [canvasKey, setCanvasKey] = useState(0)
+  const [contextLost, setContextLost] = useState(false)
+  const lostTimer = useRef<number | undefined>(undefined)
+  const glRef = useRef<WebGLRenderingContext | WebGL2RenderingContext | null>(null)
+  const restart = useCallback(() => {
+    window.clearTimeout(lostTimer.current)
+    setContextLost(false)
+    setCanvasKey(k => k + 1)
+  }, [])
+  const watchContext = useCallback((canvas: HTMLCanvasElement) => {
+    canvas.addEventListener('webglcontextlost', () => {
+      setContextLost(true)
+      window.clearTimeout(lostTimer.current)
+      lostTimer.current = window.setTimeout(restart, 2500) // not restored by itself: start again
+    })
+    canvas.addEventListener('webglcontextrestored', () => {
+      window.clearTimeout(lostTimer.current)
+      setContextLost(false)
+    })
+  }, [restart])
+  useEffect(() => {
+    const check = () => {
+      if (document.visibilityState === 'visible' && glRef.current?.isContextLost()) restart()
+    }
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      document.removeEventListener('visibilitychange', check)
+      window.clearTimeout(lostTimer.current)
+    }
+  }, [restart])
 
   const colours = useFabricColours(fabric?.storage_path ?? null, fabric?.imageUrl ?? null)
   const fabricHex = Array.isArray(colours) && colours[0] ? toHex(colours[0].rgb) : NO_FABRIC_HEX
@@ -111,7 +166,7 @@ export default function ShirtViewer({ fabric, selection, trims, className = '', 
   )
 
   const rootClass = coverPage
-    ? 'fixed inset-0 z-[100] h-dvh w-screen'
+    ? 'fixed left-0 top-0 z-[100] h-dvh w-full'
     : nativeFull ? 'h-full w-full' : `rounded-2xl ${className}`
   const reserve = fullscreen ? BAR_RESERVE_COMPACT : BAR_RESERVE
 
@@ -134,6 +189,12 @@ export default function ShirtViewer({ fabric, selection, trims, className = '', 
         </div>
       )}
 
+      {contextLost && (
+        <p className="absolute inset-x-0 top-1/2 z-10 -translate-y-1/2 text-center text-sm text-text-muted">
+          Getting the 3D view back…
+        </p>
+      )}
+
       {tile?.isExample && (
         <p
           className="absolute left-3 top-3 z-10 max-w-[calc(100%-4.5rem)] rounded-2xl px-3 py-1.5 text-xs"
@@ -146,6 +207,8 @@ export default function ShirtViewer({ fabric, selection, trims, className = '', 
       {/* R3F Canvas — alpha:true so CSS gradient shows as background */}
       <ViewerErrorBoundary>
         <Canvas
+          key={canvasKey}
+          onCreated={state => { glRef.current = state.gl.getContext(); watchContext(state.gl.domElement) }}
           shadows
           camera={{ position: [0, 0.15, 2.8], fov: 46 }}
           dpr={[1, 2]}
@@ -195,15 +258,13 @@ export default function ShirtViewer({ fabric, selection, trims, className = '', 
     </div>
   )
 
-  // On iPhone the viewer is lifted out of the page so nothing can sit on top of it; the empty
-  // frame keeps the page from jumping.
-  if (coverPage) {
-    return (
-      <>
-        <div className={className} aria-hidden />
-        {createPortal(viewer, document.body)}
-      </>
-    )
-  }
-  return viewer
+  // While the viewer covers the page it is out of the normal flow, so an empty frame of the same
+  // size keeps the page (and the scroll position) where it was. The viewer itself keeps the same
+  // place in the tree, so it is never re-created.
+  return (
+    <>
+      {coverPage && <div className={`rounded-2xl ${className}`} aria-hidden />}
+      {viewer}
+    </>
+  )
 }

@@ -53,3 +53,6 @@ body {
 h1, h2, h3, h4, h5, h6 {
   font-family: var(--font-heading);
 }
+
+/* The 3D viewer covering the whole page (iPhone full screen): the menus must not sit on top of it. */
+html.viewer-cover [data-app-nav] { display: none !important; }

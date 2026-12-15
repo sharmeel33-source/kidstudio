@@ -308,8 +308,11 @@ DONE and tested (9 Dec 2026). No SQL was needed for any of them.
 
 ### 3D viewer on phones (16 Dec 2026)
 - Full screen: small icon top right of the viewer (`ShirtViewer.tsx`). Uses the browser's Fullscreen
-  API where it exists; on iPhone Safari (no element fullscreen) the viewer is lifted into a portal
-  that covers the page, with a history entry so the browser's back button closes it. The Close (X),
+  API where it exists; on iPhone Safari (no element fullscreen) the SAME viewer is stretched over the
+  page with CSS (`fixed`, `html.viewer-cover` hides the menus), with a history entry so the browser's
+  back button closes it. NEVER move or re-create the canvas (a portal made the viewer go blank on
+  iPhone: a second WebGL context). The viewer re-measures itself after entering/leaving full screen and
+  on rotation, and restarts its canvas if WebGL is lost and not restored (`canvasKey`). The Close (X),
   Front/Back/Side/360 (compact) and Close-up stay available. Extra buttons are passed in through the
   viewer's `overlay` prop so they also show in full screen.
 - The whole shirt must show above the Front/Back/Side bar: `fitDistance()` (`cameraPresets.ts`) steps
