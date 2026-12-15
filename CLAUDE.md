@@ -345,8 +345,7 @@ DONE and tested (9 Dec 2026). No SQL was needed for any of them.
 - AI fallback chain: gemini-3.5-flash-lite (Gemini lite) → gemini-3.8-flash (Gemini
   flash) → Cloudflare qwen3.8-27b (then llama-4-scout if qwen fails) → the app's built-in
   checks. 503/429 switches at once; 20 s per model, about 47 s in all.
-- Daily AI limit (15 Dec 2026): 20 per user, 200 for the owner (`profiles.is_owner`, set only by SQL, the app cannot change it; `supabase/launch-protection.sql`), 100 in total (optional secrets `AI_DAILY_LIMIT`,
-  `AI_OWNER_DAILY_LIMIT`, `AI_TOTAL_DAILY_LIMIT`). The function answers `{action:'usage'}` with what is left; the app shows "X of Y AI requests left today" (`advisor/AiLeft.tsx`).
+- Daily AI limit (changed 15 Dec 2026, only a few trusted people use the app): the PER-USER limit is OFF by default. It turns on only if the secret `AI_DAILY_LIMIT` is a number above 0; then the owner (`profiles.is_owner`, set only by SQL; `supabase/launch-protection.sql`) gets `AI_OWNER_DAILY_LIMIT` (default 200). The app-wide cap `AI_TOTAL_DAILY_LIMIT` (default 100) is ALWAYS on. The function answers `{action:'usage'}` with `limit: null` when there is no per-user limit, and the app then hides the "X of Y AI requests left today" counter (`advisor/AiLeft.tsx`). When the app-wide cap is hit or Google/Cloudflare answer 429 (free allowance used up), the app says "The AI is resting until tomorrow. The built-in checks still work." (`resting` / `limit` codes); 503 or timeouts say "busy" instead.
 - Sign-in has Cloudflare Turnstile (`auth/Turnstile.tsx`, site key `VITE_TURNSTILE_SITE_KEY`; the secret key lives only in Supabase's CAPTCHA settings) and an AI privacy note. Answers are cached in `ai_cache`; the cache key includes the
   kind's version AND its whole prompt text, so any prompt change starts afresh.
 - Other optional secrets: `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, `CLOUDFLARE_MODEL`.

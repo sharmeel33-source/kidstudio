@@ -65,8 +65,8 @@ export async function refreshPattern(fabric: FabricWithUrl): Promise<{ words: st
   const reply = await askPattern(fabric, true)
   if (!reply.ok) {
     return {
-      message: reply.code === 'limit'
-        ? 'Today’s free AI limit is used up. Try again tomorrow, or type the words yourself.'
+      message: reply.code === 'limit' || reply.code === 'resting'
+        ? 'The AI is resting until tomorrow. Type the words yourself for now.'
         : 'The AI could not look at the fabric right now. Try again later, or type the words yourself.',
     }
   }
