@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { Camera, Loader2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/app/AuthProvider'
@@ -17,6 +17,8 @@ import RepeatStep from './RepeatStep'
 import SizeStep from './SizeStep'
 import PreviewStep from './PreviewStep'
 import DetailsStep from './DetailsStep'
+import QualityNotice from './QualityNotice'
+import { checkPhoto, checkRepeats } from '../processing/quality'
 import { EMPTY_SIZE, toSizeInput } from './size'
 import { Hint } from './controls'
 
@@ -76,6 +78,8 @@ export default function FabricEditor({ fabric, onClose, onSaved }: Props) {
   const [label, setLabel] = useState<File | null>(null)
   const [removeLabel, setRemoveLabel] = useState(false)
   const [busy, setBusy] = useState(false)
+  /** photo-check notices the user chose to carry on past */
+  const [carryOn, setCarryOn] = useState({ photo: false, repeats: false })
 
   // re-editing: fetch the kept original (older fabrics only have the cropped image)
   useEffect(() => {
@@ -99,6 +103,16 @@ export default function FabricEditor({ fabric, onClose, onSaved }: Props) {
     const inPixels = corners.map(c => ({ x: c.x * width, y: c.y * height })) as Quad
     try { return makePlane(inPixels, width, height) } catch { return null }
   }, [photo, corners])
+
+  const slowCorners = useDeferredValue(corners)
+  const photoNotes = useMemo(
+    () => (step === 'corners' && photo && !carryOn.photo ? checkPhoto(photo.raster, slowCorners) : []),
+    [step, photo, slowCorners, carryOn.photo],
+  )
+  const repeatNotes = useMemo(
+    () => (step === 'repeat' && pattern && !carryOn.repeats ? checkRepeats(pattern) : []),
+    [step, pattern, carryOn.repeats],
+  )
 
   const overview = useMemo(
     () => (step === 'repeat' && photo && plane ? rasterToCanvas(renderOverview(photo.raster, plane, 1000)) : null),
@@ -147,6 +161,7 @@ export default function FabricEditor({ fabric, onClose, onSaved }: Props) {
     try {
       setPhoto(await loadPhoto(file))
       setNewPhoto(true)
+      setCarryOn({ photo: false, repeats: false })
       setCorners(START_CORNERS)
       setPattern(null)
       setPatternFor('')
@@ -275,6 +290,8 @@ export default function FabricEditor({ fabric, onClose, onSaved }: Props) {
             {fabric && !fabric.original_path && (
               <Hint>This older fabric has no original photo saved. For best results, delete it and upload it again.</Hint>
             )}
+            <QualityNotice notes={photoNotes} onRetake={() => setStep('pick')}
+              onCarryOn={() => setCarryOn(c => ({ ...c, photo: true }))} />
             <CornersStep image={photo.canvas} corners={corners} onChange={setCorners}
               onBack={() => (fabric ? onClose() : setStep('pick'))}
               onNext={() => { if (!busy) leaveCorners() }} />
@@ -282,9 +299,13 @@ export default function FabricEditor({ fabric, onClose, onSaved }: Props) {
         )}
 
         {step === 'repeat' && overview && pattern && (
+          <>
+          <QualityNotice notes={repeatNotes} onRetake={() => setStep('pick')}
+            onCarryOn={() => setCarryOn(c => ({ ...c, repeats: true }))} />
           <RepeatStep image={overview} pattern={pattern} onChange={setPattern} onPlain={setPlain}
             onRedetect={detect} onBack={() => setStep('corners')}
             onNext={() => setStep(pattern.plain ? 'preview' : 'size')} />
+          </>
         )}
 
         {step === 'size' && photo && (
