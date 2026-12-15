@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  cleanCode, isCompleteCode, secondsLeft, savePending, loadPending, clearPending,
+  cleanCode, isCompleteCode, autoCheckMode, secondsLeft, savePending, loadPending, clearPending,
   friendlyAuthError, RESEND_SECONDS,
 } from './codeSignIn'
 
@@ -14,16 +14,37 @@ function memoryStore() {
 }
 
 describe('cleanCode', () => {
-  it('keeps digits only and at most 6', () => {
+  it('keeps digits only and at most 8', () => {
     expect(cleanCode('123 456')).toBe('123456')
-    expect(cleanCode('12-34-56-78')).toBe('123456')
+    expect(cleanCode('12-34-56-78')).toBe('12345678')
+    expect(cleanCode('1234567890')).toBe('12345678')
     expect(cleanCode(' a1b2 ')).toBe('12')
     expect(cleanCode('')).toBe('')
   })
-  it('knows when a code is complete', () => {
+  it('accepts 6 to 8 digits as a complete code', () => {
     expect(isCompleteCode('123456')).toBe(true)
+    expect(isCompleteCode('1234567')).toBe(true)
+    expect(isCompleteCode('12345678')).toBe(true)
     expect(isCompleteCode('12345')).toBe(false)
+    expect(isCompleteCode('123456789')).toBe(false)
     expect(isCompleteCode('12345a')).toBe(false)
+  })
+})
+
+describe('autoCheckMode', () => {
+  it('does not check before 6 digits', () => {
+    expect(autoCheckMode('1234', '12345')).toBe('no')
+    expect(autoCheckMode('', '123')).toBe('no')
+  })
+  it('checks at once when autofill or paste brings the whole code', () => {
+    expect(autoCheckMode('', '123456')).toBe('now')
+    expect(autoCheckMode('', '12345678')).toBe('now')
+    expect(autoCheckMode('1', '123456')).toBe('now')
+  })
+  it('waits a moment after a typed 6th or 7th digit, and checks at once at 8', () => {
+    expect(autoCheckMode('12345', '123456')).toBe('soon')
+    expect(autoCheckMode('123456', '1234567')).toBe('soon')
+    expect(autoCheckMode('1234567', '12345678')).toBe('now')
   })
 })
 

@@ -6,20 +6,37 @@
  * app itself.
  */
 
-export const CODE_LENGTH = 6
+/** The project sends 6-digit codes (Supabase "Email OTP Length"); 7 or 8 are accepted too, in case it is changed. */
+export const CODE_MIN_LENGTH = 6
+export const CODE_MAX_LENGTH = 8
+/** after a typed 6th or 7th digit, wait this long for another digit before checking the code by itself */
+export const AUTO_CHECK_MS = 700
 /** seconds before "Resend code" works again. Supabase allows one email per address per minute. */
 export const RESEND_SECONDS = 60
 /** Supabase codes last one hour by default; after that the saved step is forgotten. */
 const PENDING_MAX_AGE_MS = 60 * 60 * 1000
 const PENDING_KEY = 'kidstudio-pending-code'
 
-/** Keeps digits only (autofill and pasting can bring spaces or dashes) and cuts to the code length. */
+/** Keeps digits only (autofill and pasting can bring spaces or dashes) and cuts to the longest code. */
 export function cleanCode(raw: string): string {
-  return raw.replace(/\D/g, '').slice(0, CODE_LENGTH)
+  return raw.replace(/\D/g, '').slice(0, CODE_MAX_LENGTH)
 }
 
+/** Long enough to be a code (6 to 8 digits). */
 export function isCompleteCode(code: string): boolean {
-  return new RegExp(`^\\d{${CODE_LENGTH}}$`).test(code)
+  return new RegExp(`^\\d{${CODE_MIN_LENGTH},${CODE_MAX_LENGTH}}$`).test(code)
+}
+
+/**
+ * Should the code be checked at once, wait a moment for another digit, or not yet?
+ * - autofill or pasting brings the whole code in one go: check at once
+ * - the longest length: check at once
+ * - a typed 6th or 7th digit could be the end (the usual 6) or not (a longer code): wait a moment
+ */
+export function autoCheckMode(previous: string, next: string): 'now' | 'soon' | 'no' {
+  if (!isCompleteCode(next)) return 'no'
+  if (next.length - previous.length >= 2 || next.length === CODE_MAX_LENGTH) return 'now'
+  return 'soon'
 }
 
 /** Whole seconds left before a new code may be asked for (0 = now). */

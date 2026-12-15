@@ -7,7 +7,7 @@ import { useAuth } from '@/app/AuthProvider'
 import { Button } from '@/components/ui/button'
 import Turnstile, { TURNSTILE_SITE_KEY } from './Turnstile'
 import {
-  CODE_LENGTH, cleanCode, isCompleteCode, secondsLeft, loadPending, savePending, clearPending,
+  AUTO_CHECK_MS, autoCheckMode, cleanCode, isCompleteCode, secondsLeft, loadPending, savePending, clearPending,
   friendlyAuthError,
 } from './codeSignIn'
 
@@ -65,6 +65,7 @@ export default function LoginPage() {
   const [captchaRound, setCaptchaRound] = useState(0)
   const codeInput = useRef<HTMLInputElement>(null)
   const busy = useRef(false) // stops a double tap or an autofill plus a tap from checking twice
+  const autoTimer = useRef<number | undefined>(undefined)
 
   // already signed in (or just signed in): go to the app
   useEffect(() => {
@@ -81,6 +82,8 @@ export default function LoginPage() {
   useEffect(() => {
     if (step === 'code') codeInput.current?.focus()
   }, [step])
+
+  useEffect(() => () => window.clearTimeout(autoTimer.current), [])
 
   const waitLeft = secondsLeft(sentAt, now)
   const checkReady = !TURNSTILE_SITE_KEY || !!captcha
@@ -142,6 +145,7 @@ export default function LoginPage() {
   }
 
   async function checkCode(value: string) {
+    window.clearTimeout(autoTimer.current)
     if (busy.current || !isCompleteCode(value)) return
     busy.current = true
     setVerifying(true)
@@ -162,9 +166,12 @@ export default function LoginPage() {
 
   function handleCodeChange(raw: string) {
     const clean = cleanCode(raw)
+    window.clearTimeout(autoTimer.current)
     setCode(clean)
     if (codeError) setCodeError(null)
-    if (clean.length === CODE_LENGTH) void checkCode(clean) // autofill fills all six at once
+    const mode = autoCheckMode(code, clean)
+    if (mode === 'now') void checkCode(clean) // autofill or paste brings the whole code at once
+    else if (mode === 'soon') autoTimer.current = window.setTimeout(() => void checkCode(clean), AUTO_CHECK_MS)
   }
 
   function useDifferentEmail() {
@@ -297,7 +304,7 @@ export default function LoginPage() {
                 onSubmit={e => { e.preventDefault(); void checkCode(code) }}
                 className="flex flex-col gap-3"
               >
-                <label htmlFor="code" className="sr-only">6-digit code</label>
+                <label htmlFor="code" className="sr-only">Code from the email</label>
                 <input
                   ref={codeInput}
                   id="code"
