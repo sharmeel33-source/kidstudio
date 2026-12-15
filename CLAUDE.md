@@ -345,8 +345,9 @@ DONE and tested (9 Dec 2026). No SQL was needed for any of them.
 - AI fallback chain: gemini-3.5-flash-lite (Gemini lite) → gemini-3.8-flash (Gemini
   flash) → Cloudflare qwen3.8-27b (then llama-4-scout if qwen fails) → the app's built-in
   checks. 503/429 switches at once; 20 s per model, about 47 s in all.
-- Daily AI limit: 40 per user, 100 in total (optional secrets `AI_DAILY_LIMIT`,
-  `AI_TOTAL_DAILY_LIMIT`). Answers are cached in `ai_cache`; the cache key includes the
+- Daily AI limit (15 Dec 2026): 20 per user, 200 for the owner (`profiles.is_owner`, set only by SQL, the app cannot change it; `supabase/launch-protection.sql`), 100 in total (optional secrets `AI_DAILY_LIMIT`,
+  `AI_OWNER_DAILY_LIMIT`, `AI_TOTAL_DAILY_LIMIT`). The function answers `{action:'usage'}` with what is left; the app shows "X of Y AI requests left today" (`advisor/AiLeft.tsx`).
+- Sign-in has Cloudflare Turnstile (`auth/Turnstile.tsx`, site key `VITE_TURNSTILE_SITE_KEY`; the secret key lives only in Supabase's CAPTCHA settings) and an AI privacy note. Answers are cached in `ai_cache`; the cache key includes the
   kind's version AND its whole prompt text, so any prompt change starts afresh.
 - Other optional secrets: `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, `CLOUDFLARE_MODEL`.
 - The Cloudflare backup is proven (8 Dec 2026). Keep the `AI_BACKUP_ONLY` test switch in
@@ -361,7 +362,7 @@ DONE and tested (9 Dec 2026). No SQL was needed for any of them.
 - Kids' proportions and sleeve lengths await the real size chart. The 3D model is not
   to kids' scale; never use it for measurements.
 - GLB compressed 15 Dec 2026 (1.8 MB to 0.8 MB, meshopt: positions and UVs exact, normals 8-bit). After EVERY Blender export run `model-source/compress_glb.mjs` (instructions at its top), or the shipped model grows back. drei's `useGLTF` decodes meshopt by default.
-- Deploy to Cloudflare Pages (not done yet).
+- Deploy to Cloudflare Pages: PREPARED 15 Dec 2026 (`public/_redirects`, `public/_headers`, `.node-version`, step-by-step in `DEPLOY.md`). Not live until I follow DEPLOY.md.
 - The app will be PUBLIC, with protection. This is a separate task, to be done before
   deploying online: CAPTCHA, per-user AI limits and an owner role. Sign-ups stay on.
   As part of it, re-check the AI privacy terms: Gemini's free tier was accepted on the
