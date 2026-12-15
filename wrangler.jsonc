@@ -1,0 +1,10 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "kidstudio",
+  "compatibility_date": "2026-12-15",
+  "assets": {
+    "directory": "./dist",
+    // refreshing any page (e.g. /fabrics) serves index.html instead of a 404
+    "not_found_handling": "single-page-application"
+  }
+}

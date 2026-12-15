@@ -28,7 +28,7 @@ Version 1 = boys' shirts only. The architecture must allow more garments later
 - @react-pdf/renderer for the tech pack PDF
 - browser-image-compression for shrinking photos before upload
 - vite-plugin-pwa so the app installs on a phone home screen
-- Hosting: Cloudflare Pages (free). Build command `npm run build`, output folder `dist`
+- Hosting: Cloudflare Workers with static assets (free; the dashboard now sets projects up this way). Build command `npm run build`, deploy command `npx wrangler deploy`, assets folder `dist`
 - AI advisor: rules engine in our own code + Google Gemini API (free tier), with
   Cloudflare Workers AI (free plan) as the backup, called only from a Supabase Edge
   Function so no API key is ever in frontend code
@@ -175,7 +175,7 @@ cleanup, ruler-marks wording). B BUILT 15 Dec 2026, awaiting my test: photo qual
 limits in `LIMITS` are rules of thumb to tune with real photos).
 NOW (15 Dec 2026): LAUNCH TODAY. Order: (1) Stage B, (2) pre-launch protection (Turnstile
 CAPTCHA, per-user daily AI limit 20 with "X left today", owner role, AI privacy note at
-sign-up), (3) compress the GLB, (4) Cloudflare Pages prep (env vars, SPA routing, deploy steps).
+sign-up), (3) compress the GLB, (4) Cloudflare deploy prep (env vars, SPA routing, deploy steps).
 AFTER LAUNCH: Stage C (plaid bands, show plan first), Stage D (AI pattern guide), 6e (AI chart
 photo reader), Phase 7 (tech pack; do NOT wait for the real size chart: use "to be confirmed"
 placeholders, never invented values, fill in later), marketing kit, more garments, Ask KIDSTUDIO
@@ -361,7 +361,7 @@ DONE and tested (9 Dec 2026). No SQL was needed for any of them.
 - Kids' proportions and sleeve lengths await the real size chart. The 3D model is not
   to kids' scale; never use it for measurements.
 - GLB compressed 15 Dec 2026 (1.8 MB to 0.8 MB, meshopt: positions and UVs exact, normals 8-bit). After EVERY Blender export run `model-source/compress_glb.mjs` (instructions at its top), or the shipped model grows back. drei's `useGLTF` decodes meshopt by default.
-- Deploy to Cloudflare Pages: PREPARED 15 Dec 2026 (`public/_redirects`, `public/_headers`, `.node-version`, step-by-step in `DEPLOY.md`). Not live until I follow DEPLOY.md.
+- Deploy to Cloudflare: PREPARED 15 Dec 2026 as a Cloudflare WORKER with static assets (`wrangler.jsonc`, SPA fallback; `public/_headers`, `.node-version`; build command `npm run build`, deploy command `npx wrangler deploy`; `VITE_` values must be BUILD variables; steps in `DEPLOY.md`). Not live until I follow DEPLOY.md.
 - The app will be PUBLIC, with protection. This is a separate task, to be done before
   deploying online: CAPTCHA, per-user AI limits and an owner role. Sign-ups stay on.
   As part of it, re-check the AI privacy terms: Gemini's free tier was accepted on the
