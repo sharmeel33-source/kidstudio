@@ -1,50 +1,41 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import * as THREE from 'three'
+import { GLTFLoader, MeshoptDecoder } from 'three-stdlib'
 import { EXAMPLE_POCKET, POCKET_LIMITS } from '@/features/garments/boys-shirt/pocket'
 import { DEFAULT_TRIMS } from '@/features/garments/boys-shirt/trims'
 import { abovePocket, buildShirtFrames, POSITIONS, startingPlace, withPockets, type Position } from '@/features/garments/boys-shirt/placement'
 import { locate, surfaceAt, type MeshData } from '@/features/garments/surface'
 import { DEFAULT_REFERENCES, fit, insideBox, logoUvMatrix, offsets, type Box } from './measure'
 
-/** Reads the real shirt model, so the tests check the file the app ships. */
-function loadModel(): Record<string, MeshData> {
+/** Reads the real shirt model (meshopt-compressed), so the tests check the file the app ships. */
+async function loadModel(): Promise<Record<string, MeshData>> {
   const file = readFileSync('public/models/boys-shirt.glb')
-  const jsonLength = file.readUInt32LE(12)
-  const json = JSON.parse(file.subarray(20, 20 + jsonLength).toString())
-  const bin = file.subarray(20 + jsonLength + 8)
-  const read = (index: number): number[] => {
-    const accessor = json.accessors[index]
-    const view = json.bufferViews[accessor.bufferView]
-    const parts = ({ SCALAR: 1, VEC2: 2, VEC3: 3 } as Record<string, number>)[accessor.type]
-    const size = accessor.componentType === 5123 ? 2 : 4
-    const stride = view.byteStride ?? parts * size
-    const offset = (view.byteOffset ?? 0) + (accessor.byteOffset ?? 0)
+  const buffer = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer
+  const loader = new GLTFLoader()
+  loader.setMeshoptDecoder(typeof MeshoptDecoder === 'function' ? MeshoptDecoder() : MeshoptDecoder)
+  const gltf = await new Promise<{ scene: THREE.Object3D }>((resolve, reject) => loader.parse(buffer, '', resolve, reject))
+  const plain = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute) => {
     const out: number[] = []
-    for (let i = 0; i < accessor.count; i++) {
-      for (let c = 0; c < parts; c++) {
-        const at = offset + i * stride + c * size
-        out.push(accessor.componentType === 5126 ? bin.readFloatLE(at)
-          : size === 2 ? bin.readUInt16LE(at) : bin.readUInt32LE(at))
-      }
-    }
+    for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) out.push(a.getComponent(i, c))
     return out
   }
   const meshes: Record<string, MeshData> = {}
-  for (const node of json.nodes) {
-    if (node.mesh === undefined) continue
-    const { attributes, indices } = json.meshes[node.mesh].primitives[0]
+  gltf.scene.traverse(node => {
+    if (!(node instanceof THREE.Mesh)) return
+    const g = node.geometry as THREE.BufferGeometry
     meshes[node.name] = {
-      positions: read(attributes.POSITION),
-      normals: read(attributes.NORMAL),
-      uvs: read(attributes.TEXCOORD_0),
-      indices: read(indices),
+      positions: plain(g.attributes.position),
+      normals: plain(g.attributes.normal),
+      uvs: plain(g.attributes.uv),
+      indices: Array.from(g.index!.array),
     }
-  }
+  })
   return meshes
 }
 
-const model = loadModel()
+const model = await loadModel()
 const frames = buildShirtFrames(model, 'full')
 
 const boxAt = (position: Exclude<Position, 'custom'>, aspect = 1): { box: Box; area: keyof typeof frames } => {
