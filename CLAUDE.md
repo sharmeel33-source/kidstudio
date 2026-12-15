@@ -128,7 +128,7 @@ so new garments can be added without touching existing ones.
 
 ## 7. Build phases (I may also call these "segments" — Segment 0 = Phase 0, etc.)
 
-- [x] Phase 0 — Project setup, PWA, routing (Cloudflare deploy NOT done yet, see section 10)
+- [x] Phase 0 — Project setup, PWA, routing (deployed to Cloudflare on 15 Dec 2026, see sections 9 and 10)
 - [x] Phase 1 — Design system, app shell (sidebar + mobile bottom nav), dashboard
 - [x] Phase 2 — Supabase, login, fabric upload (camera, crop, compress, scale), logo upload (background removal), libraries
 - [x] Phase 3 — 3D shirt viewer with real fabric texture at correct scale
@@ -155,52 +155,64 @@ Update the checkboxes in this file when a phase is complete.
   a phase needs it. Never invent it.
 - Work only on the current phase unless I say otherwise.
 
-## 9. Current state (December 2026)
+## 9. Current state (16 December 2026)
 
-Phases 0-4 are done. Phase 5 is done except the skipped chat. Phase 6 is in progress (6a-6c done). Stage 1 (buttons and pockets) is DONE and
-tested by me (9 Dec 2026). Stage 2 Features 1-3 are DONE and tested by me (9 Dec 2026).
-STAGE 2 IS COMPLETE (Features 1-5 tested by me, 10 Dec 2026; chat skipped for now).
-NOW: Phase 6 (size chart engine), built in steps, each tested by me, then committed and
-pushed. DONE and tested (10 Dec 2026): 6a SQL + pure logic, 6b chart page (`/sizes`),
-6c draft → proposed → approved, ticking warnings as seen, version history and compare.
-6d DONE and tested (15 Dec 2026): size chart picker at the top of the Shirt tab,
-"Choose a size chart"/"Switch" buttons in Ready for factory?, pocket ❌ clears only when the
-linked approved chart has all four pocket points in every size, placement standards panel on
-the chart page (sizes matched by identical name only; `sizing/link.ts`, `StandardsPanel.tsx`).
-NEXT: 6e AI chart photo reader (redeploy needed).
-INTERRUPT (12 Dec 2026): fabric upload fixes. A DONE and tested (15 Dec 2026: lighting keeps
-colours + Before/After, size sanity warnings, no silent 10 cm ruler default, logo border-line
-cleanup, ruler-marks wording). B BUILT 15 Dec 2026, awaiting my test: photo quality check
-(`processing/quality.ts`, `editor/QualityNotice.tsx`; warnings only, Retake / Carry on anyway;
-limits in `LIMITS` are rules of thumb to tune with real photos).
-NOW (15 Dec 2026): LAUNCH TODAY. Order: (1) Stage B, (2) pre-launch protection (Turnstile
-CAPTCHA, per-user daily AI limit 20 with "X left today", owner role, AI privacy note at
-sign-up), (3) compress the GLB, (4) Cloudflare deploy prep (env vars, SPA routing, deploy steps).
-LIVE (15 Dec 2026): https://kidstudio.sharmeel33.workers.dev (Cloudflare Worker, auto-deploys on every push to main). Sign-in works, Turnstile hostnames and Supabase URLs are set, CAPTCHA is on.
-3D full screen on iPhone is DONE and tested by me (16 Dec 2026). The earlier "blank/odd" reports were partly an
-OLD CACHED VERSION on the phone (PWA service worker), so deploys now reach phones reliably: the service worker
-takes over at once (`skipWaiting` + `clientsClaim` in `vite.config.ts`), `src/app/useAppUpdate.ts` checks for a
-new version when the app opens, returns to the foreground, regains the network and every 30 minutes, and
-`src/app/UpdatePrompt.tsx` shows "New version available — tap to update" (reloads only when tapped, so unsaved
-work is never lost by surprise). A page that asks for a file removed by a deploy reloads once by itself.
-`/models/*` is `no-cache` in `public/_headers`. If a phone looks stale, tap the message or close and reopen the app.
-"Scale is an example only" is a small "Example scale" info chip (tap for the sentence).
-SIGN-IN IS AN EMAILED 6-DIGIT CODE ONLY (16 Dec 2026, no magic link): on iPhone the installed home-screen app has storage
-apart from Safari and email links always open in Safari. `features/auth/LoginPage.tsx` (email -> "Send code" -> code box with
-numeric keyboard + `autocomplete="one-time-code"`, auto-checks at 6 digits, "Resend code" with a 60 s cooldown, "Use a
-different email"), pure helpers + tests in `features/auth/codeSignIn.ts` (the "code sent" step is remembered in localStorage
-for an hour, because iOS may reload the app while the person is in Mail). `AuthProvider`: `sendEmailCode` (signInWithOtp, no
-redirect) and `verifyEmailCode` (verifyOtp type 'email'). Turnstile guards only the SENDING (a token works once, so every send
-and resend gets a fresh check; verifying needs none); if it cannot load there is a "Try again" button. The session is kept
-(persistSession + autoRefreshToken in `lib/supabase.ts`) so a device signs in rarely. Supabase's email templates "Magic Link" AND
-"Confirm signup" (a first-time sign-in uses this one) must both contain `{{ .Token }}` and no link: text in
-`supabase/email-template.html (the whole file is the pasteable HTML; subject: "Your KIDSTUDIO sign-in code")`.
-AFTER LAUNCH, TOP ITEM (now even more important, since every sign-in is an email): set up custom SMTP (e.g. Resend or Brevo free tier) in Supabase BEFORE inviting users. Supabase's built-in email sender hit its rate limit (429 on /auth/v1/otp), so sign-in emails stop arriving.
-Also after launch: Stage C (plaid bands, show plan first), Stage D (AI pattern guide), 6e (AI chart
-photo reader), Phase 7 (tech pack; do NOT wait for the real size chart: use "to be confirmed"
-placeholders, never invented values, fill in later), marketing kit, more garments, Ask KIDSTUDIO
-chat. Checks: `npm run build` and `npm test`. Don't start the dev server. Commit and push
-after each step.
+**The app is LIVE:** https://kidstudio.sharmeel33.workers.dev (a Cloudflare Worker with static assets; it
+auto-deploys on every push to `main`). Turnstile hostnames and the Supabase URLs are set, CAPTCHA is on. Only a few
+trusted people use it so far. Checks before every push: `npm run build` and `npm test` (211 tests). Don't start the
+dev server. Commit and push after each step.
+
+**Progress.** Phases 0-4 are done. Phase 5 is done except the skipped "Ask KIDSTUDIO" chat (Stage 2, features 1-5, tested
+by me 9-10 Dec). Phase 6 (size chart engine) is in progress: 6a-6d done and tested (10-15 Dec: SQL + pure logic, chart
+page `/sizes`, draft → proposed → approved with warnings ticked as seen, version history and compare, size chart picker on
+the Shirt tab, "Choose a size chart"/"Switch" buttons in Ready for factory?, pocket ❌ clears only when the linked approved
+chart has all four pocket points in every size, placement standards panel on the chart page; `sizing/link.ts`,
+`StandardsPanel.tsx`). NEXT in Phase 6: 6e AI chart photo reader (the function needs redeploying).
+Fabric upload fixes: Stage A done and tested (15 Dec: lighting keeps colours + Before/After, size sanity warnings, no
+silent 10 cm ruler default, logo border-line cleanup, ruler-marks wording). Stage B (photo quality check,
+`processing/quality.ts`, `editor/QualityNotice.tsx`; warnings only, Retake / Carry on anyway; the limits in `LIMITS` are
+rules of thumb to tune with real photos) is built and live; I have not confirmed testing it.
+
+**Sign-in is an emailed code only, no magic link (done and TESTED by me on the iPhone home-screen app, 16 Dec 2026).**
+Why: on iPhone the installed home-screen app has storage apart from Safari and email links always open in Safari.
+- `features/auth/LoginPage.tsx`: email → "Send code" → code box (numeric keyboard, `autocomplete="one-time-code"`, so iOS
+  offers the code from Mail), "Resend code" with a 60 s cooldown (Supabase allows one email per address per minute),
+  "Use a different email" (keeps the typed address). The box accepts 6 to 8 digits (Supabase "Email OTP Length" is set
+  to 6; 7-8 only in case it is changed). Auto-check: autofill/paste of a whole code checks at once, a typed 6th/7th
+  digit waits 700 ms for another digit, the 8th checks at once; the Sign in button always works from 6 digits.
+- Pure helpers + tests: `features/auth/codeSignIn.ts` (cleaning, auto-check rule, cooldown, friendly error words). The
+  "code sent" step is remembered in localStorage for an hour, because iOS may reload the app while the person is in Mail.
+- `AuthProvider`: `sendEmailCode` (signInWithOtp, no redirect) and `verifyEmailCode` (verifyOtp, type 'email').
+- Turnstile guards only the SENDING (a token works once, so every send and resend gets a fresh check; verifying needs
+  none). If it cannot load there is a "Try again" button. It works inside the installed app.
+- The session is kept (persistSession + autoRefreshToken in `lib/supabase.ts`; the app also asks the browser to keep its
+  storage), so a device signs in rarely. Never turn on "Time-box user sessions" in Supabase.
+- Supabase email templates: BOTH "Magic Link" (existing users) AND "Confirm signup" (a first-time sign-in) must hold
+  `{{ .Token }}` and NO link. Both are updated (done by me, 16 Dec 2026). The text is the whole file
+  `supabase/email-template.html`; subject "Your KIDSTUDIO sign-in code".
+
+**New app updates reach phones reliably (16 Dec 2026).** The earlier "blank/odd" reports were partly an OLD CACHED VERSION
+on the phone (PWA service worker). The service worker now takes over at once (`skipWaiting` + `clientsClaim` +
+`cleanupOutdatedCaches` in `vite.config.ts`); `src/app/useAppUpdate.ts` checks for a new version when the app opens,
+returns to the foreground, regains the network and every 30 minutes; `src/app/UpdatePrompt.tsx` shows "New version
+available — tap to update" (reloads only when tapped, so unsaved work is never lost by surprise). A page that asks for a
+file removed by a deploy reloads once by itself. `/models/*` is `no-cache` in `public/_headers`. If a phone looks stale,
+tap the message or close and reopen the app.
+
+**3D full screen on iPhone works (tested by me, 16 Dec 2026).** Close (X), Front/Back/Side/360 and Close-up stay
+available; "Scale is an example only" is a small "Example scale" info chip. How it works and what not to change: see
+"3D viewer on phones" below.
+
+**New app icon (16 Dec 2026, approved by me).** Home screen / PWA icon: the real navy shirt on a deep terracotta gradient;
+browser tab: a flat K. Details and how to regenerate: see "App icon" below. After an icon change phone users must delete
+and re-add the home-screen app (phones cache the old icon).
+
+**AFTER LAUNCH, TOP ITEM (more important now that every sign-in is an email):** set up custom SMTP (e.g. Resend or Brevo
+free tier) in Supabase BEFORE inviting more users. Supabase's built-in email sender hit its rate limit (429 on
+/auth/v1/otp), so sign-in emails stop arriving.
+Also after launch, in this order of thinking: Stage C (plaid bands, show plan first), Stage D (AI pattern guide), 6e (AI
+chart photo reader), Phase 7 (tech pack; do NOT wait for the real size chart: use "to be confirmed" placeholders, never
+invented values, fill in later), marketing kit, more garments, Ask KIDSTUDIO chat, own domain.
 
 ### Done in Stage 1
 - Buttons: colour (picker, swatches, match fabric), finish (matte, glossy, pearl, wood,
