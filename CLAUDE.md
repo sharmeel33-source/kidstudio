@@ -314,6 +314,16 @@ DONE and tested (9 Dec 2026). No SQL was needed for any of them.
 - A new chest logo starts on the pocket; "Above pocket" moves it. Crossing a pocket
   edge, flap or hem warns, and the advisor never offers such a spot.
 
+### App icon (16 Dec 2026)
+- Home screen / PWA icon: the real navy shirt rendered in Blender on a deep terracotta gradient (`model-source/make_icon.py`
+  option a, source scene `model-source/app-icon.blend`, renders `app-icon.png` and `app-icon-maskable.png`).
+  Browser tab: a flat "K" (`public/favicon.svg`, outline from `model-source/k_path.py`) because a 3D render is not clear at 16 px.
+- `model-source/make_icons.mjs` makes `public/favicon.ico` (16/32/48), `public/apple-touch-icon.png` (180, solid, no
+  transparency: iOS turns transparent areas black), `public/icons/icon-192.png`, `icon-512.png` and `icon-maskable-512.png`
+  (shirt smaller, inside Android's 80% safe circle). Manifest colours: theme and background `#C8743C`.
+- After changing the icon: re-render, run `make_icons.mjs`, and tell phone users to reinstall the home-screen app (phones
+  cache the old icon). Large option `.blend` files are NOT committed.
+
 ### 3D viewer on phones (16 Dec 2026)
 - Full screen: small icon top right of the viewer (`ShirtViewer.tsx`). Uses the browser's Fullscreen
   API where it exists; on iPhone Safari (no element fullscreen) the viewer covers the screen, with a
