@@ -16,6 +16,28 @@ grant update (id, full_name, business_name, brand_name) on public.profiles to au
 grant select on public.profiles to authenticated;
 grant select on public.profiles to service_role;
 
+-- Second lock: even if a table-wide grant is ever run again by mistake, the app
+-- still cannot set or change the flag.
+create or replace function public.protect_owner_flag()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if current_user in ('authenticated', 'anon') then
+    if tg_op = 'INSERT' and new.is_owner then
+      raise exception 'The owner flag cannot be set from the app.';
+    end if;
+    if tg_op = 'UPDATE' and new.is_owner is distinct from old.is_owner then
+      raise exception 'The owner flag cannot be changed from the app.';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists profiles_protect_owner on public.profiles;
+create trigger profiles_protect_owner
+  before insert or update on public.profiles
+  for each row execute procedure public.protect_owner_flag();
+
 -- 2. requests left today -----------------------------------------------------
 create or replace function public.ai_usage_left(p_user uuid, p_user_limit integer, p_total_limit integer)
 returns integer language plpgsql set search_path = public as $$
