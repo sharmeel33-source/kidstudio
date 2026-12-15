@@ -97,7 +97,7 @@ export default function SizeStep({ image, form, onChange, repeat, onBack, onNext
       {form.method === 'ruler' && form.marks.length === 2 && !form.rulerCm.trim() && (
         <Hint>Type the real distance between the two marks, in cm. No size is used until you do.</Hint>
       )}
-      {sizeWarnings(repeat, null).map(text => (
+      {sizeWarnings(repeat, null, form.method === 'ruler').map(text => (
         <p key={text} role="alert" className="rounded-xl bg-accent-soft px-3 py-2 text-sm text-text">⚠️ {text}</p>
       ))}
       <Hint>

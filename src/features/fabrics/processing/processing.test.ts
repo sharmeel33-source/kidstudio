@@ -279,6 +279,8 @@ describe('size sanity warnings', () => {
     expect(sizeWarnings({ width: 31, height: 31 }, null)).toHaveLength(1)
     expect(sizeWarnings({ width: 0.2, height: 0.2 }, null)).toHaveLength(1)
     expect(sizeWarnings({ width: 30, height: 30 }, null)).toEqual([])
+    expect(sizeWarnings({ width: 31, height: 31 }, null)[0]).not.toContain('ruler')
+    expect(sizeWarnings({ width: 31, height: 31 }, null, true)[0]).toContain('ruler marks')
   })
   it('warns when the saved tile is over 100 cm', () => {
     expect(sizeWarnings({ width: 25, height: 25 }, { widthCm: 100, heightCm: 200 })).toHaveLength(1)

@@ -20,15 +20,16 @@ export const REPEAT_WARN_MIN_CM = 0.3
 export const TILE_WARN_MAX_CM = 100
 
 /** Plain-words warnings about a size; empty when it looks reasonable. Never changes the size. */
-export function sizeWarnings(repeat: RepeatCm | null, tile: { widthCm: number; heightCm: number } | null): string[] {
+export function sizeWarnings(repeat: RepeatCm | null, tile: { widthCm: number; heightCm: number } | null, usedRuler = false): string[] {
   const out: string[] = []
+  const rulerNote = usedRuler ? ', and that the ruler marks sit on the right marks' : ''
   if (repeat) {
     const big = Math.max(repeat.width, repeat.height)
     const small = Math.min(repeat.width, repeat.height)
     if (big > REPEAT_WARN_MAX_CM) {
-      out.push(`One repeat is ${big.toFixed(1)} cm, which is very large for shirt fabric. Check the number is in cm (not mm), and that the ruler marks sit on the right marks.`)
+      out.push(`One repeat is ${big.toFixed(1)} cm, which is very large for shirt fabric. Check the number is in cm (not mm)${rulerNote}.`)
     } else if (small < REPEAT_WARN_MIN_CM) {
-      out.push(`One repeat is only ${small.toFixed(2)} cm, which is very small. Check the number is in cm (not inches), and that the ruler marks sit on the right marks.`)
+      out.push(`One repeat is only ${small.toFixed(2)} cm, which is very small. Check the number is in cm (not inches)${rulerNote}.`)
     }
   }
   if (tile && Math.max(tile.widthCm, tile.heightCm) > TILE_WARN_MAX_CM) {

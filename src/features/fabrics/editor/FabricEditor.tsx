@@ -240,6 +240,7 @@ export default function FabricEditor({ fabric, onClose, onSaved }: Props) {
     repeatCm && tileRepeats
       ? { widthCm: tileRepeats.x * repeatCm.width, heightCm: tileRepeats.y * repeatCm.height }
       : null,
+    size.method === 'ruler',
   )
 
   return (
