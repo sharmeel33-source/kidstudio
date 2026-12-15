@@ -29,6 +29,13 @@ interface Props {
   captureRef?: RefObject<CaptureFn | null>
   /** height in px of the strip at the bottom covered by the view buttons */
   bottomReserve?: number
+  /** lets the page remember the camera before full screen and bring it back afterwards */
+  viewRef?: RefObject<ViewMemory | null>
+}
+
+export interface ViewMemory {
+  save: () => void
+  restore: () => void
 }
 
 export interface ViewFocus {
@@ -91,7 +98,7 @@ function RendererSetup() {
 }
 
 export default function ShirtScene({
-  texture, selection, trims, fabricHex, activePreset, autoRotate, focus, onUserMove, logos, captureRef, bottomReserve = 0,
+  texture, selection, trims, fabricHex, activePreset, autoRotate, focus, onUserMove, logos, captureRef, bottomReserve = 0, viewRef,
 }: Props) {
   const controlsRef = useRef<OrbitControlsImpl | null>(null)
   const { camera, size: viewport } = useThree()
@@ -104,6 +111,23 @@ export default function ShirtScene({
   useEffect(() => {
     if (controlsRef.current) controlsRef.current.minDistance = 1.6
   }, [])
+
+  // remember / bring back the camera (used around full screen, so it never stays at an odd angle)
+  const remembered = useRef<{ offset: THREE.Vector3; target: THREE.Vector3 } | null>(null)
+  useEffect(() => {
+    if (!viewRef) return
+    viewRef.current = {
+      save: () => {
+        const controls = controlsRef.current
+        if (controls) remembered.current = { offset: camera.position.clone().sub(controls.target), target: controls.target.clone() }
+      },
+      restore: () => {
+        const was = remembered.current
+        if (was) goal.current = { view: new THREE.Spherical().setFromVector3(was.offset), target: was.target.clone() }
+      },
+    }
+    return () => { viewRef.current = null }
+  }, [viewRef, camera])
 
   // The whole shirt must sit above the view buttons: step back if the screen is small, and
   // slide the picture up by half the strip the buttons cover (a view offset moves only what
