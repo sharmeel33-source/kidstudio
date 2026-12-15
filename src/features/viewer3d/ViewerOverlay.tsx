@@ -22,8 +22,9 @@ export default function ViewerOverlay({ activePreset, onPreset, compact = false 
   const is360 = activePreset === 'auto'
 
   return (
-    <div className={`absolute left-1/2 -translate-x-1/2 flex items-center rounded-full py-1.5 ${compact ? 'bottom-2.5 gap-1 px-1.5' : 'bottom-4 gap-1.5 px-2'}`}
+    <div className={`absolute left-1/2 -translate-x-1/2 flex items-center rounded-full py-1.5 ${compact ? 'gap-1 px-1.5' : 'gap-1.5 px-2'}`}
       style={{
+        bottom: `max(${compact ? '0.625rem' : '1rem'}, env(safe-area-inset-bottom))`,
         backgroundColor: 'rgba(250,247,242,0.88)',
         backdropFilter: 'blur(8px)',
         boxShadow: '0 2px 12px rgba(0,0,0,0.12)',
