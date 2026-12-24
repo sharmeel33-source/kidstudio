@@ -1,19 +1,157 @@
-import { FileText } from 'lucide-react'
+/** Tech Pack: pick a design, see what is still to be confirmed, download the factory PDF. */
+import { useMemo, useState } from 'react'
+import { AlertTriangle, CheckCircle2, Download, FileText, Loader2 } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { toast } from 'sonner'
 import PageHeader from '@/components/PageHeader'
 import EmptyState from '@/components/EmptyState'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { useDesigns } from '@/features/designs/designStore'
+import { useFabrics } from '@/features/fabrics/useFabrics'
+import { useLogos } from '@/features/logos/useLogos'
+import { useStandards } from '@/features/logos/standards/useStandards'
+import { useApprovedVersions } from '@/features/sizing/chartStore'
+import { useProfile } from '@/features/settings/profile'
+import type { Unit } from '@/lib/units'
+import { buildTechPack } from './build'
+import { toDataUrl } from './images'
+
+const fileName = (name: string) => `${name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'design'}-tech-pack.pdf`
 
 export default function TechPackPage() {
+  const { designs, loading, error } = useDesigns()
+  const { fabrics } = useFabrics()
+  const { logos } = useLogos()
+  const { standards } = useStandards()
+  const { versions } = useApprovedVersions()
+  const { brandName } = useProfile()
+  const [chosen, setChosen] = useState<string | null>(null)
+  const [unit, setUnit] = useState<Unit>('cm')
+  const [busy, setBusy] = useState(false)
+
+  const design = designs.find(d => d.id === chosen) ?? null
+  const data = useMemo(() => {
+    if (!design) return null
+    return buildTechPack({
+      design,
+      fabric: fabrics.find(f => f.id === design.fabric_id) ?? null,
+      brand: brandName,
+      chart: versions.find(v => v.id === design.size_chart_version_id) ?? null,
+      standards,
+      logoNames: Object.fromEntries(logos.map(l => [l.id, l.name])),
+      unit,
+      now: new Date(),
+    })
+  }, [design, fabrics, brandName, versions, standards, logos, unit])
+
+  async function download() {
+    if (!design || !data) return
+    setBusy(true)
+    try {
+      const fabric = fabrics.find(f => f.id === design.fabric_id)
+      const [thumbnail, fabricPicture, logoPictures] = await Promise.all([
+        toDataUrl(design.thumbnail),
+        toDataUrl(fabric?.imageUrl ?? null),
+        Promise.all(design.placements.map(async p => {
+          const logo = logos.find(l => l.id === p.logo_id)
+          return [p.logo_id, await toDataUrl(logo?.processedUrl ?? logo?.originalUrl ?? null)] as const
+        })),
+      ])
+      // loaded only now: the PDF library is large and most visits never need it
+      const [{ pdf }, { default: TechPackDocument }] = await Promise.all([
+        import('@react-pdf/renderer'),
+        import('./TechPackDocument'),
+      ])
+      const blob = await pdf(
+        <TechPackDocument data={data} images={{ thumbnail, fabric: fabricPicture, logos: Object.fromEntries(logoPictures) }} />,
+      ).toBlob()
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = fileName(design.name)
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+      toast.success(data.open.length
+        ? `PDF saved. It still has ${data.open.length} item(s) marked TO BE CONFIRMED.`
+        : 'PDF saved.')
+    } catch {
+      toast.error('The PDF could not be made. Please try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <>
-      <PageHeader
-        title="Tech Pack"
-        subtitle="Factory-ready technical documents for your designs."
-      />
-      <EmptyState
-        icon={FileText}
-        title="No tech packs yet"
-        description="Tech packs are generated once a design has approved measurements and artwork. Coming in Phase 7."
-      />
+      <PageHeader title="Tech Pack" subtitle="A factory-ready PDF for each design. Anything not approved is marked TO BE CONFIRMED." />
+
+      {loading && <div className="h-32 animate-pulse rounded-2xl bg-surface-muted" />}
+      {error && <p className="rounded-xl bg-accent-soft px-3 py-2 text-sm text-text">{error}</p>}
+      {!loading && !error && designs.length === 0 && (
+        <EmptyState icon={FileText} title="No designs yet" description="Save a design in the studio, then come back to make its tech pack." />
+      )}
+
+      {designs.length > 0 && (
+        <div className="flex flex-col gap-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+            {designs.map(d => (
+              <button
+                key={d.id}
+                type="button"
+                onClick={() => setChosen(d.id)}
+                className={`flex min-h-[44px] flex-col gap-2 rounded-2xl border bg-surface p-2 text-left ${d.id === chosen ? 'border-accent' : 'border-border'}`}
+              >
+                <div className="aspect-square w-full overflow-hidden rounded-xl bg-surface-muted">
+                  {d.thumbnail && <img src={d.thumbnail} alt="" className="h-full w-full object-cover" />}
+                </div>
+                <span className="truncate px-1 text-sm font-medium text-text">{d.name}</span>
+              </button>
+            ))}
+          </div>
+
+          {design && data && (
+            <Card className="flex flex-col gap-3 p-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="mr-auto font-serif text-lg font-semibold text-text">{design.name}</h2>
+                <span className="text-sm text-text-muted">Measurements in</span>
+                {(['cm', 'inch'] as const).map(u => (
+                  <button
+                    key={u}
+                    type="button"
+                    onClick={() => setUnit(u)}
+                    className={`min-h-[44px] rounded-full border px-4 text-sm ${unit === u ? 'border-accent bg-accent-soft' : 'border-border bg-surface'}`}
+                  >
+                    {u === 'cm' ? 'cm' : 'inches'}
+                  </button>
+                ))}
+              </div>
+
+              {data.open.length === 0 ? (
+                <p className="flex items-center gap-2 text-sm text-success"><CheckCircle2 size={16} /> Everything in this tech pack is filled in.</p>
+              ) : (
+                <div className="rounded-xl bg-accent-soft p-3">
+                  <p className="flex items-center gap-2 text-sm font-medium text-text">
+                    <AlertTriangle size={16} /> {data.open.length} thing(s) are still to be confirmed
+                  </p>
+                  <ul className="mt-1 list-disc pl-5 text-sm text-text-muted">
+                    {data.open.map(item => <li key={item}>{item}</li>)}
+                  </ul>
+                  <p className="mt-2 text-sm text-text-muted">
+                    You can still download the PDF. These items print as TO BE CONFIRMED, never as a guess.
+                  </p>
+                </div>
+              )}
+
+              <Button type="button" disabled={busy} onClick={download} className="self-start">
+                {busy ? <Loader2 className="animate-spin" size={16} /> : <Download size={16} />}
+                {busy ? 'Making the PDF…' : 'Download tech pack (PDF)'}
+              </Button>
+              <Link to="/marketing" className="text-sm text-accent underline">Make a picture and caption to share</Link>
+            </Card>
+          )}
+        </div>
+      )}
     </>
   )
 }
