@@ -84,7 +84,7 @@ export function callouts(input: DrawingInput): Callout[] {
     chest: { from: [cx - 52, 78], to: [cx + 52, 78], badge: [cx - 52, 78] },
     body_length: { from: [cx - 44, 32], to: [cx - 44, 215], badge: [cx - 44, 124] },
     shoulder: { from: [cx - 58, 36], to: [cx + 58, 36], badge: [cx - 58, 36] },
-    [sleeveId]: { from: [cx + 58, 32], to: [cx + 98, end], badge: [cx + 98, end] },
+    [sleeveId]: { from: [cx + 58, 32], to: [cx + 98, end], badge: [cx + 106, end - 10] },
     collar: { from: [cx - 30, 6], to: [cx + 30, 6], badge: [cx + 30, 6] },
     cuff: { from: [cx + 76, end + 2], to: [cx + 98, end], badge: [cx + 88, end + 14] },
     hem_width: { from: [cx - 56, 226], to: [cx + 56, 226], badge: [cx + 56, 226] },

@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { writeFileSync } from 'node:fs'
 import { renderToBuffer } from '@react-pdf/renderer'
 import { describe, expect, it } from 'vitest'
 import { designRowSchema } from '@/features/designs/placement/schema'
@@ -19,7 +20,9 @@ describe('TechPackDocument', () => {
       design, fabric: null, brand: 'Example brand', chart: null, standards: [], logoNames: {}, unit: 'cm', now: new Date('2026-12-24'),
     })
     const buffer = await renderToBuffer(<TechPackDocument data={data} images={{ thumbnail: null, fabric: null, logos: {} }} />)
+    if (process.env.KS_PDF_EMPTY_OUT) writeFileSync(process.env.KS_PDF_EMPTY_OUT, buffer)
     expect(buffer.subarray(0, 5).toString()).toBe('%PDF-')
+    expect([...buffer.toString('latin1').matchAll(/\/MediaBox/g)]).toHaveLength(3)
     expect(buffer.length).toBeGreaterThan(3000)
   }, 30_000)
 })

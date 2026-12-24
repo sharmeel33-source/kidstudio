@@ -2,9 +2,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { dbErrorMessage } from '@/lib/dbErrors'
+import { isMissingColumn, type SavedColourway } from '@/features/techpack/colourways'
 import { designRowSchema, type DesignRow } from './placement/schema'
 
-export type DesignInput = Omit<DesignRow, 'id' | 'updated_at'>
+// colourways are saved from the Tech Pack page only, so a missing database column never blocks saving a design
+export type DesignInput = Omit<DesignRow, 'id' | 'updated_at' | 'colourways'>
 
 export async function loadDesign(id: string): Promise<DesignRow | null> {
   const { data, error } = await supabase.from('designs').select('*').eq('id', id).maybeSingle()
@@ -19,6 +21,14 @@ export async function saveDesign(userId: string, id: string | null, input: Desig
   const { data, error } = await query.select('*').single()
   if (error) throw error
   return designRowSchema.parse(data)
+}
+
+/** Saves the extra colourways. Returns false if the database column has not been added yet. */
+export async function saveColourways(id: string, colourways: SavedColourway[]): Promise<boolean> {
+  const { error } = await supabase.from('designs').update({ colourways } as never).eq('id', id)
+  if (isMissingColumn(error)) return false
+  if (error) throw error
+  return true
 }
 
 export async function deleteDesign(id: string): Promise<void> {

@@ -1,6 +1,14 @@
 /**
  * The tech pack as a PDF (@react-pdf/renderer, MIT). It only draws what
  * buildTechPack() produced: values that are null print as TO BE CONFIRMED.
+ *
+ * Page plan (fixed order and orientation):
+ *   1. LANDSCAPE: the design, status, specification, technical drawing, fabric
+ *   2. LANDSCAPE: measurements (every size) and logo placement (every size)
+ *   3. PORTRAIT:  bill of materials, colourways, production notes, checklist
+ * If a page has more than fits, it continues on extra pages of the SAME orientation
+ * straight after it, so the first three pages never change order.
+ *
  * PDF colours live here as one palette because a PDF has no CSS variables.
  */
 import { Circle, Document, G, Image, Line, Page, Path, StyleSheet, Svg, Text, View } from '@react-pdf/renderer'
@@ -13,24 +21,24 @@ const C = {
 }
 
 const s = StyleSheet.create({
-  page: { padding: 32, paddingBottom: 48, fontFamily: 'Helvetica', fontSize: 9, color: C.text, lineHeight: 1.4 },
-  h1: { fontFamily: 'Times-Bold', fontSize: 24, marginBottom: 2 },
-  h2: { fontFamily: 'Times-Bold', fontSize: 14, marginTop: 14, marginBottom: 6, color: C.text },
+  page: { padding: 28, paddingBottom: 40, fontFamily: 'Helvetica', fontSize: 8.5, color: C.text, lineHeight: 1.35 },
+  eyebrow: { fontSize: 7.5, letterSpacing: 1, color: C.muted },
+  h1: { fontFamily: 'Times-Bold', fontSize: 22, lineHeight: 1.15, marginTop: 2 },
+  h2: { fontFamily: 'Times-Bold', fontSize: 13, marginTop: 8, marginBottom: 3 },
   muted: { color: C.muted },
-  banner: { backgroundColor: C.soft, borderLeft: `3 solid ${C.accent}`, padding: 8, marginVertical: 8 },
-  row: { flexDirection: 'row', borderBottom: `0.5 solid ${C.line}` },
+  banner: { backgroundColor: C.soft, borderLeft: `3 solid ${C.accent}`, padding: 6, marginTop: 6, marginBottom: 6 },
+  row: { flexDirection: 'row', borderBottom: `0.5 solid ${C.line}`, alignItems: 'center' },
   head: { flexDirection: 'row', backgroundColor: C.head, borderBottom: `0.5 solid ${C.line}` },
-  label: { width: 130, padding: 4, color: C.muted },
-  value: { flex: 1, padding: 4 },
-  cell: { padding: 3, flex: 1, textAlign: 'center' },
-  first: { padding: 3, width: 150 },
-  how: { padding: 3, width: 110, color: C.muted },
-  ref: { padding: 3, width: 22, color: C.accent, fontFamily: 'Helvetica-Bold' },
+  label: { width: 96, padding: 3, color: C.muted },
+  value: { flex: 1, padding: 3 },
+  cell: { padding: 1.3, flex: 1, textAlign: 'center' },
+  first: { padding: 1.3, width: 190 },
+  how: { padding: 1.3, width: 130, color: C.muted, fontSize: 7.5 },
+  ref: { padding: 1.3, width: 22, color: C.accent, fontFamily: 'Helvetica-Bold' },
   tbc: { color: C.danger, fontFamily: 'Helvetica-Bold' },
-  footer: { position: 'absolute', bottom: 20, left: 32, right: 32, flexDirection: 'row', justifyContent: 'space-between', color: C.muted, fontSize: 7 },
-  twoCol: { flexDirection: 'row', gap: 14 },
-  picture: { width: 170, height: 170, objectFit: 'contain', border: `0.5 solid ${C.line}` },
-  swatch: { width: 12, height: 12, marginRight: 6, border: `0.5 solid ${C.line}` },
+  footer: { position: 'absolute', bottom: 16, left: 28, right: 28, textAlign: 'center', color: C.muted, fontSize: 7 },
+  cols: { flexDirection: 'row', gap: 16, marginTop: 4 },
+  swatch: { width: 11, height: 11, marginRight: 6, border: `0.5 solid ${C.line}` },
   bold: { fontFamily: 'Helvetica-Bold' },
 })
 
@@ -58,10 +66,22 @@ function Table({ rows }: { rows: { label: string; value: Maybe }[] }) {
   )
 }
 
-function FlatDrawing({ data }: { data: TechPackData }) {
-  const input = data.drawing
+/** (page numbers via `render` do not print in this setup, so each page names its section instead) */
+function Footer({ data, section }: { data: TechPackData; section: string }) {
   return (
-    <Svg viewBox={`-14 -4 ${VIEW.width + 28} ${VIEW.height + 12}`} style={{ width: 360, height: 360 * (VIEW.height + 12) / (VIEW.width + 28) }}>
+    <>
+      <Text fixed style={s.footer}>
+        {[data.brand, data.designName].filter(Boolean).join(' · ')} · {data.generatedOn} · {section}     Made with KIDSTUDIO AI
+      </Text>
+    </>
+  )
+}
+
+function FlatDrawing({ data, width }: { data: TechPackData; width: number }) {
+  const input = data.drawing
+  const box = { w: VIEW.width + 28, h: VIEW.height + 12 }
+  return (
+    <Svg viewBox={`-14 -4 ${box.w} ${box.h}`} style={{ width, height: (width * box.h) / box.w }}>
       {shapes(input).map((shape, i) => shape.kind === 'path'
         ? <Path key={i} d={shape.d!} stroke={C.text} strokeWidth={1.2} fill={C.white} />
         : <Line key={i} x1={shape.from![0]} y1={shape.from![1]} x2={shape.to![0]} y2={shape.to![1]} stroke={C.muted} strokeWidth={0.8} strokeDasharray={shape.dashed ? '3 3' : undefined} />)}
@@ -69,20 +89,10 @@ function FlatDrawing({ data }: { data: TechPackData }) {
         <G key={c.pointId}>
           <Line x1={c.from[0]} y1={c.from[1]} x2={c.to[0]} y2={c.to[1]} stroke={C.accent} strokeWidth={1.4} />
           <Circle cx={c.badge[0]} cy={c.badge[1]} r={7} fill={C.accent} />
-          <Text x={c.badge[0] - 3} y={c.badge[1] + 3} style={{ fontSize: 8, fill: C.white }}>{c.ref}</Text>
+          <Text x={c.badge[0] - 2.6} y={c.badge[1] + 3} style={{ fontSize: 8, fill: C.white }}>{c.ref}</Text>
         </G>
       ))}
     </Svg>
-  )
-}
-
-function Footer({ data }: { data: TechPackData }) {
-  return (
-    <View style={s.footer} fixed>
-      <Text>{[data.brand, data.designName].filter(Boolean).join(' · ')} · {data.generatedOn}</Text>
-      <Text>Made with KIDSTUDIO AI</Text>
-      <Text render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`} />
-    </View>
   )
 }
 
@@ -91,80 +101,60 @@ export default function TechPackDocument({ data, images }: { data: TechPackData;
   const m = data.measurements
   return (
     <Document title={`${data.designName} — tech pack`} author={data.brand ?? 'KIDSTUDIO AI'} subject="Tech pack">
-      <Page size="A4" style={s.page}>
-        <Text style={[s.muted, { fontSize: 8, letterSpacing: 1 }]}>{(data.brand ?? 'KIDSTUDIO AI').toUpperCase()} · TECH PACK</Text>
-        <Text style={s.h1}>{data.designName}</Text>
-        <Text style={s.muted}>{data.garment} · {data.generatedOn}</Text>
-
-        <View style={s.banner}>
-          <Text style={s.bold}>{open ? `NOT READY FOR PRODUCTION: ${open} item(s) to be confirmed` : 'All details in this document are filled in'}</Text>
-          <Text style={s.muted}>Values marked TO BE CONFIRMED (TBC) have not been approved. See the checklist on the last page.</Text>
+      {/* ── Page 1: landscape ─────────────────────────────────────────────── */}
+      <Page size="A4" orientation="landscape" style={s.page}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+          <View style={{ flex: 1, paddingRight: 14 }}>
+            <Text style={s.eyebrow}>{(data.brand ?? 'KIDSTUDIO AI').toUpperCase()} · TECH PACK</Text>
+            <Text style={s.h1}>{data.designName}</Text>
+            <Text style={[s.muted, { marginTop: 2 }]}>{data.garment} · {data.generatedOn}</Text>
+          </View>
+          <View style={[s.banner, { width: 300, marginTop: 0, marginBottom: 0 }]}>
+            <Text style={s.bold}>{open ? `NOT READY FOR PRODUCTION: ${open} item(s) to be confirmed` : 'All details in this document are filled in'}</Text>
+            <Text style={s.muted}>TO BE CONFIRMED (TBC) = not approved yet. Checklist: page 3.</Text>
+          </View>
         </View>
 
-        <View style={s.twoCol}>
-          {images.thumbnail && (
-            <View>
-              <Image src={images.thumbnail} style={s.picture} />
-              <Text style={[s.muted, { fontSize: 7, marginTop: 2 }]}>Computer preview — not to scale</Text>
+        <View style={s.cols}>
+          <View style={{ width: 240 }}>
+            {images.thumbnail && (
+              <View style={{ marginBottom: 6 }}>
+                <Image src={images.thumbnail} style={{ width: 240, height: 130, objectFit: 'contain', border: `0.5 solid ${C.line}` }} />
+                <Text style={[s.muted, { fontSize: 7, marginTop: 1 }]}>Computer preview — not to scale</Text>
+              </View>
+            )}
+            <Text style={[s.h2, { marginTop: 0 }]}>Specification</Text>
+            <Table rows={data.spec} />
+          </View>
+
+          <View style={{ width: 320, alignItems: 'center' }}>
+            <Text style={[s.h2, { marginTop: 0, alignSelf: 'flex-start' }]}>Technical drawing</Text>
+            <FlatDrawing data={data} width={305} />
+            <Text style={[s.muted, { fontSize: 7, textAlign: 'center' }]}>Front flat, schematic, NOT TO SCALE. Letters match the “Ref” column on page 2. Buttons are not drawn: their number is to be confirmed.</Text>
+            <View style={{ alignSelf: 'stretch', marginTop: 4 }}>
+              {m.state === 'approved'
+                ? m.rows.filter(r => r.ref).map(r => (
+                  <Text key={r.pointId} style={{ fontSize: 7.5 }}><Text style={s.ref}>{r.ref}  </Text>{r.label}</Text>
+                ))
+                : <Text style={[s.tbc, { fontSize: 7.5 }]}>Measurement points: {TBC} (no approved size chart linked)</Text>}
             </View>
-          )}
-          <View style={{ flex: 1 }}><Table rows={data.spec} /></View>
-        </View>
+          </View>
 
-        <Text style={s.h2}>Fabric</Text>
-        <View style={s.twoCol}>
-          {images.fabric && <Image src={images.fabric} style={{ width: 90, height: 90, objectFit: 'cover' }} />}
           <View style={{ flex: 1 }}>
-            <Text style={[s.bold, { marginBottom: 3 }]}>{data.fabric.name}{data.fabric.plain ? ' (plain)' : ''}</Text>
+            <Text style={[s.h2, { marginTop: 0 }]}>Fabric</Text>
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 4 }}>
+              {images.fabric && <Image src={images.fabric} style={{ width: 56, height: 56, objectFit: 'cover' }} />}
+              <Text style={[s.bold, { flex: 1 }]}>{data.fabric.name}{data.fabric.plain ? ' (plain)' : ''}</Text>
+            </View>
             <Table rows={data.fabric.rows} />
           </View>
         </View>
-
-        <Text style={s.h2}>Colourway</Text>
-        {data.colourways.map(way => (
-          <View key={way.name} wrap={false}>
-            <View style={[s.twoCol, { alignItems: 'center', marginTop: 4 }]}>
-              {images.fabrics?.[way.fabricId ?? ''] && <Image src={images.fabrics[way.fabricId!]!} style={{ width: 36, height: 36, objectFit: 'cover' }} />}
-              <Text style={s.bold}>{way.name} · {way.fabric}</Text>
-            </View>
-            {way.swatches.map(sw => (
-              <View key={sw.label} style={[s.row, { alignItems: 'center', paddingVertical: 2 }]}>
-                {sw.hex ? <View style={[s.swatch, { backgroundColor: sw.hex }]} /> : <View style={s.swatch} />}
-                <Text style={{ width: 120 }}>{sw.label}</Text>
-                {sw.hex ? <Text>{sw.hex.toUpperCase()} (screen colour; supplier code to be confirmed)</Text> : <Text style={s.tbc}>{TBC}</Text>}
-              </View>
-            ))}
-          </View>
-        ))}
-        <Footer data={data} />
+        <Footer data={data} section="1 · Overview" />
       </Page>
 
-      <Page size="A4" style={s.page}>
-        <Text style={s.h2}>Bill of materials</Text>
-        <View style={s.head}><Text style={s.first}>Item</Text><Text style={[s.value, s.bold]}>Detail</Text><Text style={[s.cell, s.bold]}>Quantity</Text></View>
-        {data.bom.map(line => (
-          <View key={line.item + line.detail} style={s.row} wrap={false}>
-            <Text style={s.first}>{line.item}</Text>
-            <Text style={s.value}>{line.detail}</Text>
-            <View style={s.cell}><Value value={line.quantity} short /></View>
-          </View>
-        ))}
-        <Footer data={data} />
-      </Page>
-
-      <Page size="A4" style={s.page}>
-        <Text style={s.h2}>Technical drawing</Text>
-        <Text style={s.muted}>Front flat, schematic. NOT TO SCALE: it shows the parts of the garment and where each measurement is taken. Letters match the “Ref” column of the measurement table.</Text>
-        <View style={{ alignItems: 'center', marginTop: 10 }}><FlatDrawing data={data} /></View>
-        {data.measurements.state === 'approved'
-          ? data.measurements.rows.filter(r => r.ref).map(r => <Text key={r.pointId} style={{ marginBottom: 2 }}><Text style={s.ref}>{r.ref}  </Text>{r.label}{r.how ? ` — ${r.how}` : ''}</Text>)
-          : <Text style={s.tbc}>Measurement points are TO BE CONFIRMED: no approved size chart is linked.</Text>}
-        <Text style={[s.muted, { marginTop: 8 }]}>Buttons are not drawn because their number is to be confirmed. The back view and construction details are not included in this version.</Text>
-        <Footer data={data} />
-      </Page>
-
+      {/* ── Page 2: landscape ─────────────────────────────────────────────── */}
       <Page size="A4" orientation="landscape" style={s.page}>
-        <Text style={s.h2}>Measurements</Text>
+        <Text style={[s.h2, { marginTop: 0 }]}>Measurements</Text>
         {m.state === 'none' ? (
           <View style={s.banner}>
             <Text style={[s.tbc, { marginBottom: 2 }]}>{TBC}</Text>
@@ -173,10 +163,10 @@ export default function TechPackDocument({ data, images }: { data: TechPackData;
         ) : (
           <>
             <Text style={s.muted}>
-              From size chart “{m.chartLabel}”, approved {m.approvedOn ?? '(date not recorded)'}. All values in {m.unit === 'cm' ? 'cm' : 'inches'}
-              {m.unit === 'cm' ? ' (to 0.1 cm)' : ' (to the nearest ⅛ inch)'}. “c” marks a value calculated from a base size and grading steps.
+              Size chart “{m.chartLabel}”, approved {m.approvedOn ?? '(date not recorded)'}. Values in {m.unit === 'cm' ? 'cm (to 0.1)' : 'inches (to the nearest ⅛)'}.
+              “c” = calculated from a base size and grading steps. TBC = to be confirmed.
             </Text>
-            <View style={[s.head, { marginTop: 6 }]}>
+            <View style={[s.head, { marginTop: 4 }]}>
               <Text style={[s.ref, s.bold]}>Ref</Text>
               <Text style={[s.first, s.bold]}>Measurement</Text>
               <Text style={[s.how, s.bold]}>How to measure</Text>
@@ -194,60 +184,82 @@ export default function TechPackDocument({ data, images }: { data: TechPackData;
                 ))}
               </View>
             ))}
-            {m.missing > 0 && <Text style={[s.tbc, { marginTop: 6 }]}>{m.missing} value(s) are TO BE CONFIRMED (TBC). Do not produce those sizes until they are filled in and approved.</Text>}
-            <Text style={[s.muted, { marginTop: 6 }]}>
-              Every calculated value follows from the base size and steps in the approved chart; typed and photo-read values were
-              checked by the owner before approval.
-            </Text>
+            {m.missing > 0 && <Text style={[s.tbc, { marginTop: 4 }]}>{m.missing} value(s) are TO BE CONFIRMED. Do not produce those sizes until they are filled in and approved.</Text>}
           </>
         )}
-        <Footer data={data} />
-      </Page>
 
-      <Page size="A4" orientation="landscape" style={s.page}>
         <Text style={s.h2}>Logo placement</Text>
         {data.logos.length === 0 && <Text>This design has no logo.</Text>}
         {data.logos.map((logo, index) => (
-          <View key={index} style={{ marginBottom: 12 }} wrap={false}>
-            <View style={s.twoCol}>
-              {images.logos[logo.logoId] && <Image src={images.logos[logo.logoId]!} style={{ width: 60, height: 60, objectFit: 'contain' }} />}
+          <View key={index} style={{ marginBottom: 5 }} wrap={false}>
+            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+              {images.logos[logo.logoId] && <Image src={images.logos[logo.logoId]!} style={{ width: 26, height: 26, objectFit: 'contain' }} />}
               <View style={{ flex: 1 }}>
                 <Text style={s.bold}>{logo.logoName} — {logo.position}</Text>
                 <Text>Method: {logo.method ?? <Text style={s.tbc}>{TBC}</Text>}
-                  {logo.colourCount ? ` · up to ${logo.colourCount} colours (preview setting)` : ''}</Text>
-                {logo.patch && <Text>Patch: {logo.patch}</Text>}
-                {logo.referenceText && <Text style={s.muted}>{logo.referenceText}</Text>}
+                  {logo.colourCount ? ` · up to ${logo.colourCount} colours (preview setting)` : ''}
+                  {logo.patch ? ` · ${logo.patch}` : ''}
+                  {logo.referenceText ? ` · ${logo.referenceText}` : ''}</Text>
               </View>
             </View>
-            {logo.note && <Text style={[s.tbc, { marginVertical: 4 }]}>{logo.note}</Text>}
+            {logo.note && <Text style={[s.tbc, { marginVertical: 2 }]}>{logo.note}</Text>}
             {logo.sizes.length > 0 && (
-              <View style={{ marginTop: 4 }}>
+              <View style={{ marginTop: 2 }}>
                 <View style={s.head}>
-                  <Text style={[s.first, s.bold, { width: 90 }]}>Size</Text>
-                  {['Width', 'Height', 'Down', 'Across'].map(h => <Text key={h} style={[s.cell, s.bold]}>{h}</Text>)}
+                  <Text style={[s.first, s.bold, { width: 120 }]}>Size ({data.unit})</Text>
+                  {logo.sizes.map(size => <Text key={size.size} style={[s.cell, s.bold]}>{size.size}</Text>)}
                 </View>
-                {logo.sizes.map(size => (
-                  <View key={size.size} style={s.row}>
-                    <Text style={[s.first, { width: 90 }]}>{size.size}</Text>
-                    {[size.width, size.height, size.down, size.across].map((v, i) => <View key={i} style={s.cell}><Value value={v} short /></View>)}
+                {([['Width', 'width'], ['Height', 'height'], ['Down', 'down'], ['Across', 'across']] as const).map(([name, key]) => (
+                  <View key={key} style={s.row} wrap={false}>
+                    <Text style={[s.first, { width: 120 }]}>{name}</Text>
+                    {logo.sizes.map(size => <View key={size.size} style={s.cell}><Value value={size[key]} short /></View>)}
                   </View>
                 ))}
               </View>
             )}
           </View>
         ))}
-        <Text style={[s.muted, { marginTop: 4 }]}>
-          Sizes and positions are the approved placement standards for each size. The positions seen in the computer preview are not used.
+        <Text style={[s.muted, { marginTop: 2 }]}>
+          Logo sizes and positions are the approved placement standards for each size. Positions seen in the computer preview are not used.
         </Text>
-        <Footer data={data} />
+        <Footer data={data} section="2 · Measurements and logos" />
       </Page>
 
-      <Page size="A4" style={s.page}>
+      {/* ── Page 3: portrait ──────────────────────────────────────────────── */}
+      <Page size="A4" orientation="portrait" style={s.page}>
+        <Text style={[s.h2, { marginTop: 0 }]}>Bill of materials</Text>
+        <View style={s.head}><Text style={[s.first, s.bold, { width: 150 }]}>Item</Text><Text style={[s.value, s.bold]}>Detail</Text><View style={{ width: 90, padding: 1.3 }}><Text style={[s.bold, { textAlign: 'center' }]}>Quantity</Text></View></View>
+        {data.bom.map(line => (
+          <View key={line.item + line.detail} style={s.row} wrap={false}>
+            <Text style={[s.first, { width: 150 }]}>{line.item}</Text>
+            <Text style={s.value}>{line.detail}</Text>
+            <View style={[s.cell, { flex: 0, width: 90 }]}><Value value={line.quantity} short /></View>
+          </View>
+        ))}
+
+        <Text style={s.h2}>Colourways</Text>
+        {data.colourways.map(way => (
+          <View key={way.name} wrap={false} style={{ marginBottom: 6, borderBottom: `0.5 solid ${C.line}`, paddingBottom: 4 }}>
+            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', marginBottom: 3 }}>
+              {images.fabrics?.[way.fabricId ?? ''] && <Image src={images.fabrics[way.fabricId!]!} style={{ width: 34, height: 34, objectFit: 'cover' }} />}
+              <Text style={s.bold}>{way.name} · {way.fabric}</Text>
+            </View>
+            {way.swatches.map(sw => (
+              <View key={sw.label} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 1.5 }}>
+                <View style={[s.swatch, sw.hex ? { backgroundColor: sw.hex } : {}]} />
+                <Text style={{ width: 110 }}>{sw.label}</Text>
+                {sw.hex ? <Text>{sw.hex.toUpperCase()} (screen colour; supplier code TBC)</Text> : <Text style={s.tbc}>{TBC}</Text>}
+              </View>
+            ))}
+          </View>
+        ))}
+
         <Text style={s.h2}>Production notes</Text>
-        {data.notes.map(note => <Text key={note} style={{ marginBottom: 4 }}>• {note}</Text>)}
+        {data.notes.map(note => <Text key={note} style={{ marginBottom: 3 }}>• {note}</Text>)}
+
         <Text style={s.h2}>To be confirmed before production</Text>
-        {data.open.length === 0 ? <Text>Nothing outstanding.</Text> : data.open.map(item => <Text key={item} style={{ marginBottom: 3 }}>☐ {item}</Text>)}
-        <Footer data={data} />
+        {data.open.length === 0 ? <Text>Nothing outstanding.</Text> : data.open.map(item => <Text key={item} style={{ marginBottom: 2 }}>[ ]  {item}</Text>)}
+        <Footer data={data} section="3 · Materials, colourways and notes" />
       </Page>
     </Document>
   )

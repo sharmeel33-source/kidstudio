@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { readColourways } from '@/features/techpack/colourways'
 import { AREAS, POSITIONS } from '@/features/garments/boys-shirt/placement'
 import { DEFAULT_PATCH, PATCH_SHAPES } from '@/features/logos/effects/patch'
 import { FINISHES, POCKET_STYLES, type Trims } from '@/features/garments/boys-shirt/trims'
@@ -83,6 +84,8 @@ export const designRowSchema = z.object({
   description_tone: z.enum(['simple', 'premium']).nullable().default(null),
   // the APPROVED size chart version this design uses (null = none chosen)
   size_chart_version_id: z.string().nullable().default(null),
+  // extra colourways for the tech pack (column added by supabase/phase7-colourways.sql; absent = none)
+  colourways: z.unknown().transform(readColourways).default([]),
   updated_at: z.string(),
 })
 

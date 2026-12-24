@@ -7,21 +7,22 @@ import PageHeader from '@/components/PageHeader'
 import EmptyState from '@/components/EmptyState'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { useDesigns } from '@/features/designs/designStore'
+import { saveColourways, useDesigns } from '@/features/designs/designStore'
 import { useFabrics } from '@/features/fabrics/useFabrics'
 import { useLogos } from '@/features/logos/useLogos'
 import { useStandards } from '@/features/logos/standards/useStandards'
 import { useApprovedVersions } from '@/features/sizing/chartStore'
 import { useProfile } from '@/features/settings/profile'
 import type { Unit } from '@/lib/units'
-import { BUTTON_SWATCHES, buttonThreadFor } from '@/features/garments/boys-shirt/trims'
-import { buildTechPack, type ExtraColourway } from './build'
+import { BUTTON_SWATCHES } from '@/features/garments/boys-shirt/trims'
+import { buildTechPack } from './build'
+import { MAX_EXTRA_COLOURWAYS, toExtra, type SavedColourway } from './colourways'
 import { toDataUrl } from './images'
 
 const fileName = (name: string) => `${name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'design'}-tech-pack.pdf`
 
 export default function TechPackPage() {
-  const { designs, loading, error } = useDesigns()
+  const { designs, loading, error, refetch } = useDesigns()
   const { fabrics } = useFabrics()
   const { logos } = useLogos()
   const { standards } = useStandards()
@@ -30,7 +31,8 @@ export default function TechPackPage() {
   const [chosen, setChosen] = useState<string | null>(null)
   const [unit, setUnit] = useState<Unit>('cm')
   const [busy, setBusy] = useState(false)
-  const [extras, setExtras] = useState<{ id: number; fabricId: string; button: string }[]>([])
+  const [extras, setExtras] = useState<SavedColourway[]>([])
+  const [saving, setSaving] = useState(false)
   const FIELD = 'h-11 rounded-xl border border-border bg-surface px-3 text-base text-text'
 
   const design = designs.find(d => d.id === chosen) ?? null
@@ -45,13 +47,25 @@ export default function TechPackPage() {
       logoNames: Object.fromEntries(logos.map(l => [l.id, l.name])),
       unit,
       now: new Date(),
-      extraColourways: extras.map((x): ExtraColourway => ({
-        fabric: fabrics.find(f => f.id === x.fabricId) ?? null,
-        buttonColour: x.button || null,
-        buttonThread: x.button ? buttonThreadFor(x.button) : null,
-      })),
+      extraColourways: extras.map(x => toExtra(x, fabrics)),
     })
   }, [design, fabrics, brandName, versions, standards, logos, unit, extras])
+
+  const changed = !!design && JSON.stringify(extras) !== JSON.stringify(design.colourways)
+
+  async function saveExtras() {
+    if (!design) return
+    setSaving(true)
+    try {
+      const saved = await saveColourways(design.id, extras)
+      if (saved) { toast.success('Colourways saved with this design.'); refetch() }
+      else toast.error('Colourways cannot be saved yet: the database needs one small update first. They are still used in the PDF.')
+    } catch {
+      toast.error('Could not save the colourways. Please try again.')
+    } finally {
+      setSaving(false)
+    }
+  }
 
   async function download(share = false) {
     if (!design || !data) return
@@ -59,7 +73,7 @@ export default function TechPackPage() {
     try {
       const fabric = fabrics.find(f => f.id === design.fabric_id)
       const fabricPictures = Object.fromEntries(await Promise.all(
-        [...new Set(extras.map(x => x.fabricId).filter(Boolean))].map(async id => [id, await toDataUrl(fabrics.find(f => f.id === id)?.imageUrl ?? null)] as const),
+        [...new Set(extras.map(x => x.fabric_id).filter((id): id is string => !!id))].map(async id => [id, await toDataUrl(fabrics.find(f => f.id === id)?.imageUrl ?? null)] as const),
       ))
       const [thumbnail, fabricPicture, logoPictures] = await Promise.all([
         toDataUrl(design.thumbnail),
@@ -120,7 +134,7 @@ export default function TechPackPage() {
               <button
                 key={d.id}
                 type="button"
-                onClick={() => setChosen(d.id)}
+                onClick={() => { setChosen(d.id); setExtras(d.colourways) }}
                 className={`flex min-h-[44px] flex-col gap-2 rounded-2xl border bg-surface p-2 text-left ${d.id === chosen ? 'border-accent' : 'border-border'}`}
               >
                 <div className="aspect-square w-full overflow-hidden rounded-xl bg-surface-muted">
@@ -150,17 +164,17 @@ export default function TechPackPage() {
 
               <div className="flex flex-col gap-2">
                 <p className="text-sm font-medium text-text">Colourways</p>
-                <p className="text-sm text-text-muted">Colourway 1 is this design as saved. Add more to show the same shirt in another fabric or button colour. They are used for this PDF only and are not saved.</p>
+                <p className="text-sm text-text-muted">Colourway 1 is this design as saved. Add more to show the same shirt in another fabric or button colour. Use “Save colourways” to keep them with the design.</p>
                 {extras.map((x, i) => (
                   <div key={x.id} className="flex flex-wrap items-center gap-2">
                     <span className="text-sm text-text">Colourway {i + 2}</span>
-                    <select className={FIELD} aria-label={`Fabric for colourway ${i + 2}`} value={x.fabricId}
-                      onChange={e => setExtras(list => list.map(y => (y.id === x.id ? { ...y, fabricId: e.target.value } : y)))}>
+                    <select className={FIELD} aria-label={`Fabric for colourway ${i + 2}`} value={x.fabric_id ?? ''}
+                      onChange={e => setExtras(list => list.map(y => (y.id === x.id ? { ...y, fabric_id: e.target.value || null } : y)))}>
                       <option value="">Choose a fabric</option>
                       {fabrics.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
                     </select>
-                    <select className={FIELD} aria-label={`Buttons for colourway ${i + 2}`} value={x.button}
-                      onChange={e => setExtras(list => list.map(y => (y.id === x.id ? { ...y, button: e.target.value } : y)))}>
+                    <select className={FIELD} aria-label={`Buttons for colourway ${i + 2}`} value={x.button_colour ?? ''}
+                      onChange={e => setExtras(list => list.map(y => (y.id === x.id ? { ...y, button_colour: e.target.value || null } : y)))}>
                       <option value="">Same buttons as the design</option>
                       {BUTTON_SWATCHES.map(b => <option key={b.hex} value={b.hex}>{b.name} buttons</option>)}
                     </select>
@@ -168,10 +182,15 @@ export default function TechPackPage() {
                       onClick={() => setExtras(list => list.filter(y => y.id !== x.id))}><X size={16} /></Button>
                   </div>
                 ))}
-                {extras.length < 5 && (
+                {extras.length < MAX_EXTRA_COLOURWAYS && (
                   <Button type="button" variant="outline" className="self-start"
-                    onClick={() => setExtras(list => [...list, { id: Date.now(), fabricId: '', button: '' }])}>
+                    onClick={() => setExtras(list => [...list, { id: crypto.randomUUID(), fabric_id: null, button_colour: null }])}>
                     <Plus size={16} /> Add a colourway
+                  </Button>
+                )}
+                {changed && (
+                  <Button type="button" variant="outline" className="self-start" disabled={saving} onClick={saveExtras}>
+                    {saving ? 'Saving…' : 'Save colourways'}
                   </Button>
                 )}
               </div>

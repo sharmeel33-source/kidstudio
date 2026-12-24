@@ -82,6 +82,8 @@ export interface TechPackData {
   generatedOn: string
   designName: string
   garment: string
+  /** the unit all lengths are printed in */
+  unit: string
   spec: Row[]
   fabric: { name: string; plain: boolean; rows: Row[] }
   measurements: MeasurementsSection
@@ -172,7 +174,8 @@ function measurementsSection(input: BuildInput, open: string[]): MeasurementsSec
   }
   const refs = assignRefs(rows.map(r => r.pointId), design.sleeve, design.pocket_count)
   rows.forEach(row => { row.ref = refs[row.pointId] ?? null })
-  rows.sort((a, b) => (a.ref ?? '~').localeCompare(b.ref ?? '~'))
+  // lettered rows first, in letter order; the others keep their chart order after them
+  rows.sort((a, b) => (a.ref === null ? 1 : 0) - (b.ref === null ? 1 : 0) || (a.ref ?? '').localeCompare(b.ref ?? ''))
   if (missing) open.push(`${missing} measurement value(s) are missing from the size chart.`)
   if (rows.some(r => !r.how)) open.push('Some measurements have no “how to measure” note.')
   return {
@@ -327,6 +330,7 @@ export function buildTechPack(input: BuildInput): TechPackData {
     brand,
     generatedOn: now.toISOString().slice(0, 10),
     designName: design.name,
+    unit: input.unit === 'cm' ? 'cm' : 'inches',
     garment: "Boys' shirt",
     spec,
     fabric: fabricData,
