@@ -1,7 +1,7 @@
 /** The design studio: build a shirt, place logos on it, save it. */
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Plus, Save, Shirt, ZoomIn, ZoomOut } from 'lucide-react'
+import { ArrowLeft, Download, Plus, Save, Shirt, ZoomIn, ZoomOut } from 'lucide-react'
 import { toast } from 'sonner'
 import { z } from 'zod'
 import EmptyState from '@/components/EmptyState'
@@ -25,7 +25,7 @@ import ShirtViewer from '@/features/viewer3d/ShirtViewer'
 import ViewerErrorBoundary from '@/features/viewer3d/ViewerErrorBoundary'
 import { useShirtMeshes } from '@/features/viewer3d/useShirtMeshes'
 import type { ViewFocus } from '@/features/viewer3d/ShirtScene'
-import type { CaptureFn } from '@/features/viewer3d/ThumbnailCapture'
+import { HD_SIZE, type CaptureFn } from '@/features/viewer3d/ThumbnailCapture'
 import type { ViewerLogo } from '@/features/viewer3d/LogoLayer'
 import type { LogoWithUrl } from '@/types/database'
 import { loadDesign, saveDesign, type DesignInput } from './designStore'
@@ -376,6 +376,17 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
     }
   }
 
+  /** A sharp picture of the shirt as designed (2048 px), saved to the phone or computer. */
+  function saveHdPicture() {
+    const picture = captureRef.current?.(HD_SIZE)
+    if (!picture) { toast.error('The shirt is not ready yet. Try again in a moment.'); return }
+    const link = document.createElement('a')
+    link.href = picture
+    link.download = `${(draft.name.trim() || 'design').replace(/[^\w-]+/g, '-')}-HD.jpg`
+    link.click()
+    toast.success('HD picture saved.')
+  }
+
   async function save() {
     if (!user) return
     setSaving(true)
@@ -433,6 +444,9 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
           maxLength={120}
           className="h-11 min-w-0 flex-1 rounded-xl border border-transparent bg-transparent px-3 font-heading text-lg font-semibold text-text outline-none hover:border-border focus:border-accent"
         />
+        <Button type="button" variant="outline" className="px-3" onClick={saveHdPicture} aria-label="Save HD picture of the shirt" title="Save HD picture">
+          <Download size={16} /> <span className="hidden sm:inline">HD picture</span>
+        </Button>
         <Button type="button" onClick={save} disabled={saving || fabricsLoading || previewing || (!dirty && designId !== null)}>
           <Save size={16} /> {saving ? 'Saving…' : previewing ? 'Previewing' : dirty || !designId ? 'Save' : 'Saved'}
         </Button>

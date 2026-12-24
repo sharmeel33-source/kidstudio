@@ -43,7 +43,7 @@ interface Scenario {
   unit?: 'cm' | 'inch'; logos?: 0 | 1 | 2; extras?: number; plain?: boolean; longName?: boolean
   chart?: 'normal' | 'none' | 'full'
 }
-const ORIENTATION = ['landscape', 'landscape', 'portrait']
+const ORIENTATION = ['landscape', 'landscape', 'landscape']
 
 async function render(o: Scenario = {}, keepAs?: string): Promise<string[]> {
   const { unit = 'cm', logos = 2, extras = 2, plain = false, longName = false, chart: chartKind = 'normal' } = o
@@ -130,7 +130,7 @@ const cases: [string, Scenario][] = [
   ['everything at once: long name, 5 colourways, full chart, inches, 2 logos', { longName: true, extras: 5, chart: 'full', unit: 'inch' }],
 ]
 
-describe('tech pack PDF is exactly 3 pages: landscape, landscape, portrait', () => {
+describe('tech pack PDF is exactly 3 pages: landscape, landscape, landscape', () => {
   cases.forEach(([name, scenario], i) => {
     it(name, async () => {
       // set KS_PDF_DIR=<folder> to keep every file for looking at (the numbers in them are EXAMPLES)

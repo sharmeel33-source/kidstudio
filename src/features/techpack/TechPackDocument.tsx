@@ -2,10 +2,10 @@
  * The tech pack as a PDF (@react-pdf/renderer, MIT). It only draws what
  * buildTechPack() produced: values that are null print as TO BE CONFIRMED.
  *
- * Page plan (fixed order and orientation):
+ * Page plan (fixed order; every page is landscape):
  *   1. LANDSCAPE: the design, status, specification, technical drawing, fabric
  *   2. LANDSCAPE: measurements (every size) and logo placement (every size)
- *   3. PORTRAIT:  bill of materials, colourways, production notes, checklist
+ *   3. LANDSCAPE: bill of materials, colourways, production notes, checklist
  * If a page has more than fits, it continues on extra pages of the SAME orientation
  * straight after it, so the first three pages never change order.
  *
@@ -230,42 +230,55 @@ export default function TechPackDocument({ data, images }: { data: TechPackData;
         <Footer data={data} section="2 · Measurements and logos" />
       </Page>
 
-      {/* ── Page 3: portrait ──────────────────────────────────────────────── */}
-      <Page size="A4" orientation="portrait" style={s.page}>
-        <Text style={[s.h2, { marginTop: 0 }]}>Bill of materials</Text>
-        <View style={s.head}><Text style={[s.first, s.bold, { width: 150 }]}>Item</Text><Text style={[s.value, s.bold]}>Detail</Text><View style={[s.cell, { flex: 0, width: 90 }]}><Text style={s.bold}>Quantity</Text></View></View>
-        {data.bom.map(line => (
-          <View key={line.item + line.detail} style={s.row} wrap={false}>
-            <Text style={[s.first, { width: 150 }]}>{line.item}</Text>
-            <Text style={s.value}>{line.detail}</Text>
-            <View style={[s.cell, { flex: 0, width: 90 }]}><Value value={line.quantity} short /></View>
+      {/* ── Page 3: landscape ─────────────────────────────────────────────── */}
+      <Page size="A4" orientation="landscape" style={s.page}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+          <View style={{ width: '49%' }}>
+            <Text style={[s.h2, { marginTop: 0 }]}>Bill of materials</Text>
+            <View style={s.head}><Text style={[s.first, s.bold, { width: 90 }]}>Item</Text><Text style={[s.value, s.bold]}>Detail</Text><View style={[s.cell, { flexGrow: 0, flexShrink: 0, flexBasis: 74, width: 74 }]}><Text style={s.bold}>Quantity</Text></View></View>
+            {data.bom.map(line => (
+              <View key={line.item + line.detail} style={s.row} wrap={false}>
+                <Text style={[s.first, { width: 90 }]}>{line.item}</Text>
+                <Text style={s.value}>{line.detail}</Text>
+                <View style={[s.cell, { flexGrow: 0, flexShrink: 0, flexBasis: 74, width: 74 }]}><Value value={line.quantity} short /></View>
+              </View>
+            ))}
           </View>
-        ))}
+          <View style={{ width: '49%' }}>
+            <Text style={[s.h2, { marginTop: 0 }]}>Production notes</Text>
+            {data.notes.map(note => <Text key={note} style={{ marginBottom: 3 }}>• {note}</Text>)}
+          </View>
+        </View>
 
         <Text style={s.h2}>Colourways</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
         {data.colourways.map(way => (
-          <View key={way.name} wrap={false} style={{ width: '48.5%', marginBottom: 4, borderBottom: `0.5 solid ${C.line}`, paddingBottom: 4 }}>
-            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', marginBottom: 3 }}>
-              {images.fabrics?.[way.fabricId ?? ''] && <Image src={images.fabrics[way.fabricId!]!} style={{ width: 34, height: 34, objectFit: 'cover' }} />}
-              <Text style={[s.bold, { flex: 1 }]}>{way.name} · {clip(way.fabric, 40)}</Text>
+          <View key={way.name} wrap={false} style={{ width: '32%', marginBottom: 3, borderBottom: `0.5 solid ${C.line}`, paddingBottom: 3 }}>
+            <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', marginBottom: 2 }}>
+              {images.fabrics?.[way.fabricId ?? ''] && <Image src={images.fabrics[way.fabricId!]!} style={{ width: 26, height: 26, objectFit: 'cover' }} />}
+              <Text style={[s.bold, { flex: 1 }]}>{way.name} · {clip(way.fabric, 28)}</Text>
             </View>
             {way.swatches.map(sw => (
-              <View key={sw.label} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 1.5 }}>
+              <View key={sw.label} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 0.8 }}>
                 <View style={[s.swatch, sw.hex ? { backgroundColor: sw.hex } : {}]} />
-                <Text style={{ width: 90 }}>{sw.label}</Text>
-                {sw.hex ? <Text>{sw.hex.toUpperCase()} (screen colour; code TBC)</Text> : <Text style={s.tbc}>{TBC}</Text>}
+                <Text style={{ width: 84, fontSize: 7.5 }}>{sw.label}</Text>
+                {sw.hex ? <Text style={{ fontSize: 7 }}>{sw.hex.toUpperCase()} (screen; code TBC)</Text> : <Text style={[s.tbc, { fontSize: 7 }]}>{TBC}</Text>}
               </View>
             ))}
           </View>
         ))}
         </View>
 
-        <Text style={s.h2}>Production notes</Text>
-        {data.notes.map(note => <Text key={note} style={{ marginBottom: 3 }}>• {note}</Text>)}
-
         <Text style={s.h2}>To be confirmed before production</Text>
-        {data.open.length === 0 ? <Text>Nothing outstanding.</Text> : data.open.map(item => <Text key={item} style={{ marginBottom: 2 }}>[ ]  {item}</Text>)}
+        {data.open.length === 0 ? <Text>Nothing outstanding.</Text> : (
+          <View style={{ flexDirection: 'row', gap: 16 }}>
+            {[data.open.slice(0, Math.ceil(data.open.length / 2)), data.open.slice(Math.ceil(data.open.length / 2))].map((half, n) => (
+              <View key={n} style={{ flex: 1 }}>
+                {half.map(item => <Text key={item} style={{ marginBottom: 2 }}>[ ]  {item}</Text>)}
+              </View>
+            ))}
+          </View>
+        )}
         <Footer data={data} section="3 · Materials, colourways and notes" />
       </Page>
     </Document>
