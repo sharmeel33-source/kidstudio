@@ -711,6 +711,39 @@ const forLog = (text: string) =>
 const reply = (body: object, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
 
+// ── AI backgrounds (action: 'background') ─────────────────────────────────────────
+// The AI draws ONLY an empty scene. The shirt is never sent to it: the app puts the
+// real cut-out of the design's own preview on top. The words are fixed here, so the app
+// can only choose a scene from this list and can never send free text to the image model.
+const SCENES: Record<string, string> = {
+  nursery: 'soft pastel nursery wall with gentle morning light, a little blurred, calm and minimal',
+  meadow: 'sunny green meadow with tiny wildflowers, shallow depth of field, soft warm light',
+  wood: 'clean light wooden table top seen from above, soft natural window light',
+  studio: 'plain pastel photography studio backdrop with a soft gradient and gentle shadow',
+}
+const SCENE_RULES = 'Empty scene, nothing in the middle of the picture, no people, no clothing, no text, no logos, no watermark, product photography background, high quality.'
+const IMAGE_MODEL = '@cf/black-forest-labs/flux-1-schnell'
+const IMAGE_TIMEOUT_MS = 25_000
+
+/** A picture of an empty scene as base64, from Cloudflare's image model (free allowance: 10,000 Neurons a day, shared with the text backup). */
+async function drawScene(scene: string): Promise<{ mime_type: 'image/jpeg'; data: string }> {
+  const account = Deno.env.get('CLOUDFLARE_ACCOUNT_ID')
+  const token = Deno.env.get('CLOUDFLARE_API_TOKEN')
+  if (!account || !token) throw new AiError('not_set_up', 'Cloudflare secrets are not set')
+  const body = await post(
+    `https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/${IMAGE_MODEL}`,
+    { Authorization: `Bearer ${token}` },
+    { prompt: `${SCENES[scene]}. ${SCENE_RULES}`, steps: 4 },
+    IMAGE_TIMEOUT_MS,
+  )
+  const data = body?.result?.image
+  // a real picture is much longer than this; anything else is an error message
+  if (typeof data !== 'string' || data.length < 2000 || !/^[A-Za-z0-9+/=]+$/.test(data)) {
+    throw new AiError('failed', 'No picture came back.')
+  }
+  return { mime_type: 'image/jpeg', data }
+}
+
 async function handle(request: Request): Promise<Response> {
   const deadline = Date.now() + REQUEST_BUDGET_MS
   const testingBackup = Deno.env.get('AI_BACKUP_ONLY') === 'yes'
@@ -744,6 +777,30 @@ async function handle(request: Request): Promise<Response> {
       return reply({ ok: false, code: 'not_set_up' })
     }
     return reply({ ok: true, remaining: left.data, limit: userLimit, owner: isOwner })
+  }
+
+  if (body?.action === 'background') {
+    if (typeof body.scene !== 'string' || !Object.hasOwn(SCENES, body.scene)) return reply({ ok: false, code: 'failed' }, 400)
+    if (!Deno.env.get('CLOUDFLARE_ACCOUNT_ID') || !Deno.env.get('CLOUDFLARE_API_TOKEN')) return reply({ ok: false, code: 'not_set_up' })
+    // a picture counts as one AI request towards the same limits
+    const taken = await db.rpc('ai_take_usage', { p_user: user.id, p_user_limit: userLimit ?? UNLIMITED, p_total_limit: totalLimit })
+    if (taken.error) {
+      console.error('ai_take_usage', taken.error.message)
+      return reply({ ok: false, code: 'not_set_up' })
+    }
+    if (taken.data < 0) return reply({ ok: false, code: 'limit' })
+    try {
+      const started = Date.now()
+      const image = await drawScene(body.scene)
+      console.log(`background "${body.scene}" drawn by ${IMAGE_MODEL} in ${Date.now() - started} ms`)
+      return reply({ ok: true, image })
+    } catch (error) {
+      const timedOut = (error as Error).name === 'TimeoutError'
+      const code = error instanceof AiError ? error.code : timedOut ? 'busy' : 'failed'
+      console.error(`background failed: ${timedOut ? 'timed out' : forLog((error as Error).message)}`)
+      await db.rpc('ai_refund_usage', { p_user: user.id })
+      return reply({ ok: false, code })
+    }
   }
   const kind = Object.hasOwn(KINDS, body?.kind) ? KINDS[body.kind] : null
   const images = readImages(body?.images)

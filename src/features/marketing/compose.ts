@@ -86,6 +86,15 @@ export async function composePicture(
     ctx.font = `600 ${format === 'story' ? 64 : 52}px Lora, serif`
     ctx.fillText(brand, width / 2, format === 'story' ? height * 0.86 : height * 0.93)
   }
+  if (scene) {
+    // the scene is AI-made, and the picture says so (the shirt is the real one)
+    ctx.textAlign = 'left'
+    ctx.font = '500 24px "DM Sans", sans-serif'
+    ctx.fillStyle = 'rgba(255,255,255,0.9)'
+    ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 6
+    ctx.fillText('AI-made background', 28, height - 28)
+    ctx.shadowColor = 'transparent'
+  }
   return new Promise((resolve, reject) =>
     canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('Could not make the picture.'))), 'image/jpeg', 0.92))
 }
