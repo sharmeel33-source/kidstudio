@@ -55,6 +55,18 @@ export function formatLength(cm: number, unit: Unit): string {
   return whole ? `${whole}${symbol}` : symbol || '0'
 }
 
+/**
+ * Text for a PDF. The PDF's built-in fonts have no ⅛ ⅜ ⅝ ⅞ or minus sign (they print as
+ * "[" "\\" "]" "^", which would be WRONG numbers), so these become plain "1/8" and "-".
+ */
+export function pdfSafe(text: string): string {
+  return text
+    .replace(/(\d)([⅛⅜⅝⅞])/g, (_, whole: string, sign: string) => `${whole} ${EIGHTHS[sign]}`)
+    .replace(/[⅛⅜⅝⅞]/g, sign => EIGHTHS[sign])
+    .replace(/−/g, '-')
+}
+const EIGHTHS: Record<string, string> = { '⅛': '1/8', '⅜': '3/8', '⅝': '5/8', '⅞': '7/8' }
+
 /** "+1.5" / "−⅝" for a step between sizes. */
 export function formatStep(cm: number, unit: Unit): string {
   const text = formatLength(Math.abs(cm), unit)

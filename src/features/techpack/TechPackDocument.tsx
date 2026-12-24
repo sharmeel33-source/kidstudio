@@ -32,8 +32,8 @@ const s = StyleSheet.create({
   label: { width: 96, padding: 3, color: C.muted },
   value: { flex: 1, padding: 3 },
   cell: { padding: 1.3, flex: 1, textAlign: 'center' },
-  first: { padding: 1.3, width: 190 },
-  how: { padding: 1.3, width: 130, color: C.muted, fontSize: 7.5 },
+  first: { padding: 1.3, width: 150 },
+  how: { padding: 1.3, width: 185, color: C.muted, fontSize: 7 },
   ref: { padding: 1.3, width: 22, color: C.accent, fontFamily: 'Helvetica-Bold' },
   tbc: { color: C.danger, fontFamily: 'Helvetica-Bold' },
   footer: { position: 'absolute', bottom: 16, left: 28, right: 28, textAlign: 'center', color: C.muted, fontSize: 7 },
@@ -66,12 +66,17 @@ function Table({ rows }: { rows: { label: string; value: Maybe }[] }) {
   )
 }
 
+/** Long text is shortened on the page so the fixed layout holds (the full text stays in the app). */
+export function clip(text: string, max: number): string {
+  return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`
+}
+
 /** (page numbers via `render` do not print in this setup, so each page names its section instead) */
 function Footer({ data, section }: { data: TechPackData; section: string }) {
   return (
     <>
       <Text fixed style={s.footer}>
-        {[data.brand, data.designName].filter(Boolean).join(' · ')} · {data.generatedOn} · {section}     Made with KIDSTUDIO AI
+        {[data.brand, clip(data.designName, 60)].filter(Boolean).join(' · ')} · {data.generatedOn} · {section}     Made with KIDSTUDIO AI
       </Text>
     </>
   )
@@ -106,7 +111,7 @@ export default function TechPackDocument({ data, images }: { data: TechPackData;
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
           <View style={{ flex: 1, paddingRight: 14 }}>
             <Text style={s.eyebrow}>{(data.brand ?? 'KIDSTUDIO AI').toUpperCase()} · TECH PACK</Text>
-            <Text style={s.h1}>{data.designName}</Text>
+            <Text style={s.h1}>{clip(data.designName, 70)}</Text>
             <Text style={[s.muted, { marginTop: 2 }]}>{data.garment} · {data.generatedOn}</Text>
           </View>
           <View style={[s.banner, { width: 300, marginTop: 0, marginBottom: 0 }]}>
@@ -163,7 +168,7 @@ export default function TechPackDocument({ data, images }: { data: TechPackData;
         ) : (
           <>
             <Text style={s.muted}>
-              Size chart “{m.chartLabel}”, approved {m.approvedOn ?? '(date not recorded)'}. Values in {m.unit === 'cm' ? 'cm (to 0.1)' : 'inches (to the nearest ⅛)'}.
+              Size chart “{m.chartLabel}”, approved {m.approvedOn ?? '(date not recorded)'}. Values in {m.unit === 'cm' ? 'cm (to 0.1)' : 'inches (to the nearest 1/8)'}.
               “c” = calculated from a base size and grading steps. TBC = to be confirmed.
             </Text>
             <View style={[s.head, { marginTop: 4 }]}>
@@ -176,7 +181,7 @@ export default function TechPackDocument({ data, images }: { data: TechPackData;
               <View key={row.pointId} style={s.row} wrap={false}>
                 <Text style={s.ref}>{row.ref ?? ''}</Text>
                 <Text style={s.first}>{row.label}</Text>
-                <View style={s.how}>{row.how ? <Text>{row.how}</Text> : <Text style={s.tbc}>TBC</Text>}</View>
+                <View style={s.how}>{row.how ? <Text>{clip(row.how, 50)}</Text> : <Text style={s.tbc}>TBC</Text>}</View>
                 {row.cells.map((cell, i) => (
                   <View key={i} style={s.cell}>
                     {cell ? <Text>{cell.text}{cell.source === 'calculated' ? ' c' : ''}</Text> : <Text style={s.tbc}>TBC</Text>}
@@ -228,7 +233,7 @@ export default function TechPackDocument({ data, images }: { data: TechPackData;
       {/* ── Page 3: portrait ──────────────────────────────────────────────── */}
       <Page size="A4" orientation="portrait" style={s.page}>
         <Text style={[s.h2, { marginTop: 0 }]}>Bill of materials</Text>
-        <View style={s.head}><Text style={[s.first, s.bold, { width: 150 }]}>Item</Text><Text style={[s.value, s.bold]}>Detail</Text><View style={{ width: 90, padding: 1.3 }}><Text style={[s.bold, { textAlign: 'center' }]}>Quantity</Text></View></View>
+        <View style={s.head}><Text style={[s.first, s.bold, { width: 150 }]}>Item</Text><Text style={[s.value, s.bold]}>Detail</Text><View style={[s.cell, { flex: 0, width: 90 }]}><Text style={s.bold}>Quantity</Text></View></View>
         {data.bom.map(line => (
           <View key={line.item + line.detail} style={s.row} wrap={false}>
             <Text style={[s.first, { width: 150 }]}>{line.item}</Text>
@@ -238,21 +243,23 @@ export default function TechPackDocument({ data, images }: { data: TechPackData;
         ))}
 
         <Text style={s.h2}>Colourways</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
         {data.colourways.map(way => (
-          <View key={way.name} wrap={false} style={{ marginBottom: 6, borderBottom: `0.5 solid ${C.line}`, paddingBottom: 4 }}>
+          <View key={way.name} wrap={false} style={{ width: '48.5%', marginBottom: 4, borderBottom: `0.5 solid ${C.line}`, paddingBottom: 4 }}>
             <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', marginBottom: 3 }}>
               {images.fabrics?.[way.fabricId ?? ''] && <Image src={images.fabrics[way.fabricId!]!} style={{ width: 34, height: 34, objectFit: 'cover' }} />}
-              <Text style={s.bold}>{way.name} · {way.fabric}</Text>
+              <Text style={[s.bold, { flex: 1 }]}>{way.name} · {clip(way.fabric, 40)}</Text>
             </View>
             {way.swatches.map(sw => (
               <View key={sw.label} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 1.5 }}>
                 <View style={[s.swatch, sw.hex ? { backgroundColor: sw.hex } : {}]} />
-                <Text style={{ width: 110 }}>{sw.label}</Text>
-                {sw.hex ? <Text>{sw.hex.toUpperCase()} (screen colour; supplier code TBC)</Text> : <Text style={s.tbc}>{TBC}</Text>}
+                <Text style={{ width: 90 }}>{sw.label}</Text>
+                {sw.hex ? <Text>{sw.hex.toUpperCase()} (screen colour; code TBC)</Text> : <Text style={s.tbc}>{TBC}</Text>}
               </View>
             ))}
           </View>
         ))}
+        </View>
 
         <Text style={s.h2}>Production notes</Text>
         {data.notes.map(note => <Text key={note} style={{ marginBottom: 3 }}>• {note}</Text>)}

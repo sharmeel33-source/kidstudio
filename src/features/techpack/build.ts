@@ -20,7 +20,9 @@ import type { VersionRow } from '@/features/sizing/schema'
 import type { Standard } from '@/features/logos/standards/schema'
 import type { Fabric } from '@/types/database'
 import { assignRefs, type DrawingInput } from './drawing'
-import { formatLength, type Unit } from '@/lib/units'
+import { formatLength as formatLengthRaw, pdfSafe, type Unit } from '@/lib/units'
+
+const formatLength = (cm: number, unit: Unit) => pdfSafe(formatLengthRaw(cm, unit))
 
 export const TBC = 'TO BE CONFIRMED'
 
@@ -158,7 +160,7 @@ function measurementsSection(input: BuildInput, open: string[]): MeasurementsSec
         text: formatLength(value.cm, unit),
         source: value.kind,
         ...(value.kind === 'calculated' && {
-          trace: describeTrace(value.trace, chart.sizes, size.id, cm => formatLength(cm, unit)),
+          trace: pdfSafe(describeTrace(value.trace, chart.sizes, size.id, cm => formatLength(cm, unit))),
         }),
       } satisfies MeasurementCell
     }),

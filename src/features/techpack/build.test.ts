@@ -185,4 +185,15 @@ describe('buildTechPack: fabric, BOM, colourways', () => {
     expect(data.generatedOn).toBe('2026-12-24')
     expect(buildTechPack(base()).brand).toBeNull()
   })
+
+  it('every text uses only characters the PDF fonts can print, in cm and in inches', () => {
+    const [a, b] = content.sizes
+    const measurements = { chest: { [a.id]: { cm: 2.54 * 19.125, source: 'typed' as const }, [b.id]: { cm: 2.54 * 7.875, source: 'typed' as const } } }
+    const printable = /^[\x20-\x7E\u00A0-\u00FF“”‘’–—…•]*$/
+    for (const unit of ['cm', 'inch'] as const) {
+      const data = buildTechPack(base({ chart: version({ measurements }), unit }))
+      const strings = [...JSON.stringify(data).matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(m => JSON.parse(`"${m[1]}"`) as string)
+      for (const text of strings) expect(text, text).toMatch(printable)
+    }
+  })
 })
