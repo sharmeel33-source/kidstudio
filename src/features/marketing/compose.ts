@@ -98,3 +98,36 @@ export async function composePicture(
   return new Promise((resolve, reject) =>
     canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('Could not make the picture.'))), 'image/jpeg', 0.92))
 }
+
+/** Where to draw a picture so it fills the frame (cropping the overflow), centred. */
+export function coverRect(srcW: number, srcH: number, width: number, height: number) {
+  const scale = Math.max(width / srcW, height / srcH)
+  const w = srcW * scale
+  const h = srcH * scale
+  return { x: (width - w) / 2, y: (height - h) / 2, w, h }
+}
+
+/** The owner's own photo (for example the real sample shirt worn by a child) framed for sharing, with the brand name. */
+export async function composePhoto(photo: string, format: Format, brand: string | null): Promise<Blob> {
+  const { width, height } = FORMATS[format]
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const ctx = canvas.getContext('2d')!
+  const image = await load(photo)
+  const at = coverRect(image.naturalWidth, image.naturalHeight, width, height)
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(image, at.x, at.y, at.w, at.h)
+  if (brand) {
+    ctx.fillStyle = 'rgba(255,255,255,0.78)'
+    const [bx, bw, bh] = [width * 0.25, width * 0.5, format === 'story' ? 96 : 80]
+    const by = (format === 'story' ? height * 0.9 : height * 0.93) - bh * 0.68
+    ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, bh / 2); ctx.fill()
+    ctx.fillStyle = token('--color-text', '#2B2A28')
+    ctx.textAlign = 'center'
+    ctx.font = `600 ${format === 'story' ? 56 : 48}px Lora, serif`
+    ctx.fillText(brand, width / 2, format === 'story' ? height * 0.9 : height * 0.93)
+  }
+  return new Promise((resolve, reject) =>
+    canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('Could not make the picture.'))), 'image/jpeg', 0.92))
+}

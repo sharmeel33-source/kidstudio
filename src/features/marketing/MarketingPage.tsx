@@ -1,6 +1,6 @@
 /** Marketing: a picture and a caption for each design, ready to share. Nothing is posted by the app. */
-import { useMemo, useState } from 'react'
-import { Copy, Download, Loader2, Share2, Megaphone } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Camera, Copy, Download, Loader2, Share2, Megaphone, X } from 'lucide-react'
 import { toast } from 'sonner'
 import LoadError from '@/components/LoadError'
 import PageHeader from '@/components/PageHeader'
@@ -11,7 +11,7 @@ import { useDesigns } from '@/features/designs/designStore'
 import { useProfile } from '@/features/settings/profile'
 import { buildCaption } from './caption'
 import { AI_BACKGROUND_ENABLED, requestBackground, SCENES, type SceneId } from './aiBackground'
-import { BACKGROUNDS, composePicture, FORMATS, type Background, type Format } from './compose'
+import { BACKGROUNDS, composePhoto, composePicture, FORMATS, type Background, type Format } from './compose'
 
 export default function MarketingPage() {
   const { designs, loading, error, refetch } = useDesigns()
@@ -22,6 +22,10 @@ export default function MarketingPage() {
   const [busy, setBusy] = useState(false)
   const [background, setBackground] = useState<Background>('studio')
   const [scene, setScene] = useState<SceneId | ''>('')
+  // the owner's own photo (for example the real sample shirt worn by a child); it stays on this device
+  const [photo, setPhoto] = useState<string | null>(null)
+  const photoInput = useRef<HTMLInputElement>(null)
+  useEffect(() => () => { if (photo) URL.revokeObjectURL(photo) }, [photo])
 
   const design = designs.find(d => d.id === chosen) ?? null
   const caption = useMemo(() => (design ? buildCaption(design, brandName) : null), [design, brandName])
@@ -37,6 +41,10 @@ export default function MarketingPage() {
   }
 
   async function make(): Promise<File | null> {
+    if (photo) {
+      const blob = await composePhoto(photo, format, brandName)
+      return new File([blob], `${design?.name.replace(/[^\p{L}\p{N}]+/gu, '-') || 'photo'}-photo-${format}.jpg`, { type: 'image/jpeg' })
+    }
     if (!design?.thumbnail) { toast.error('Save this design in the studio first, so it has a picture.'); return null }
     let sceneUrl: string | null = null
     if (scene) {
@@ -114,7 +122,25 @@ export default function MarketingPage() {
                   </button>
                 ))}
               </div>
-              {AI_BACKGROUND_ENABLED && (
+              <div className="flex flex-col gap-2 rounded-xl border border-border p-3">
+                <span className="text-sm font-medium text-text">Photo of the real shirt being worn</span>
+                <p className="text-sm text-text-muted">
+                  Take or choose your own photo, for example your sample shirt on a child. Only use photos you have permission to share
+                  (for a child, a parent’s permission). The photo stays on this device and is never changed or redrawn.
+                </p>
+                <input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" aria-label="Choose a photo"
+                  onChange={e => {
+                    const file = e.target.files?.[0]
+                    e.target.value = ''
+                    if (file) setPhoto(URL.createObjectURL(file))
+                  }} />
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button type="button" variant="outline" onClick={() => photoInput.current?.click()}><Camera size={16} /> {photo ? 'Choose another photo' : 'Use my own photo'}</Button>
+                  {photo && <Button type="button" variant="ghost" onClick={() => setPhoto(null)}><X size={16} /> Use the design picture instead</Button>}
+                </div>
+                {photo && <img src={photo} alt="Your chosen photo" className="max-h-48 w-auto self-start rounded-xl border border-border" />}
+              </div>
+              {AI_BACKGROUND_ENABLED && !photo && (
                 <label className="flex flex-col gap-1 text-sm text-text-muted">
                   AI background (the shirt itself is never redrawn; the scene is labelled AI-made)
                   <select className="h-11 rounded-xl border border-border bg-surface px-3 text-base text-text" value={scene}
@@ -129,16 +155,16 @@ export default function MarketingPage() {
                 <textarea className="min-h-36 rounded-xl border border-border bg-surface p-3 text-base text-text"
                   value={text} maxLength={2200} onChange={e => setEdited(prev => ({ ...prev, [design.id]: e.target.value }))} />
               </label>
-              {!design.thumbnail && <p className="text-sm text-danger">This design has no picture yet. Open it in the studio and save it.</p>}
+              {!design.thumbnail && !photo && <p className="text-sm text-danger">This design has no picture yet. Open it in the studio and save it.</p>}
               <div className="flex flex-wrap gap-2">
-                <Button type="button" disabled={busy || !design.thumbnail} onClick={() => share(false)}>
+                <Button type="button" disabled={busy || (!design.thumbnail && !photo)} onClick={() => share(false)}>
                   {busy ? <Loader2 className="animate-spin" size={16} /> : <Share2 size={16} />} Share
                 </Button>
-                <Button type="button" variant="outline" disabled={busy || !design.thumbnail} onClick={() => share(true)}><Download size={16} /> Save picture</Button>
+                <Button type="button" variant="outline" disabled={busy || (!design.thumbnail && !photo)} onClick={() => share(true)}><Download size={16} /> Save picture</Button>
                 <Button type="button" variant="outline" onClick={copy}><Copy size={16} /> Copy caption</Button>
               </div>
               <p className="text-sm text-text-muted">
-                The picture is your design’s saved preview on a plain background. It is a computer preview, not a photo of the real shirt.
+                {photo ? 'The picture is your own photo, cropped to fit, with your brand name added.' : 'The picture is your design’s saved preview on a plain background. It is a computer preview, not a photo of the real shirt.'}
               </p>
             </Card>
           )}
