@@ -9,6 +9,7 @@ import { Card } from '@/components/ui/card'
 import { useDesigns } from '@/features/designs/designStore'
 import { useProfile } from '@/features/settings/profile'
 import { buildCaption } from './caption'
+import { AI_BACKGROUND_ENABLED, requestBackground, SCENES, type SceneId } from './aiBackground'
 import { BACKGROUNDS, composePicture, FORMATS, type Background, type Format } from './compose'
 
 export default function MarketingPage() {
@@ -19,6 +20,7 @@ export default function MarketingPage() {
   const [edited, setEdited] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [background, setBackground] = useState<Background>('studio')
+  const [scene, setScene] = useState<SceneId | ''>('')
 
   const design = designs.find(d => d.id === chosen) ?? null
   const caption = useMemo(() => (design ? buildCaption(design, brandName) : null), [design, brandName])
@@ -35,7 +37,13 @@ export default function MarketingPage() {
 
   async function make(): Promise<File | null> {
     if (!design?.thumbnail) { toast.error('Save this design in the studio first, so it has a picture.'); return null }
-    const blob = await composePicture(design.thumbnail, format, brandName, background)
+    let sceneUrl: string | null = null
+    if (scene) {
+      const reply = await requestBackground(scene)
+      if (!reply.ok) { toast.error(reply.message); return null }
+      sceneUrl = reply.url
+    }
+    const blob = await composePicture(design.thumbnail, format, brandName, background, sceneUrl)
     return new File([blob], `${design.name.replace(/[^\p{L}\p{N}]+/gu, '-') || 'design'}-${format}.jpg`, { type: 'image/jpeg' })
   }
 
@@ -105,6 +113,16 @@ export default function MarketingPage() {
                   </button>
                 ))}
               </div>
+              {AI_BACKGROUND_ENABLED && (
+                <label className="flex flex-col gap-1 text-sm text-text-muted">
+                  AI background (the shirt itself is never redrawn; the scene is labelled AI-made)
+                  <select className="h-11 rounded-xl border border-border bg-surface px-3 text-base text-text" value={scene}
+                    onChange={e => setScene(e.target.value as SceneId | '')}>
+                    <option value="">None: use the background above</option>
+                    {(Object.keys(SCENES) as SceneId[]).map(id => <option key={id} value={id}>{SCENES[id].label}</option>)}
+                  </select>
+                </label>
+              )}
               <label className="flex flex-col gap-1 text-sm text-text-muted">
                 Caption {caption.fromDescription ? '(from your Describe tab)' : '(a plain starter: write your own in the studio’s Describe tab)'}
                 <textarea className="min-h-36 rounded-xl border border-border bg-surface p-3 text-base text-text"
