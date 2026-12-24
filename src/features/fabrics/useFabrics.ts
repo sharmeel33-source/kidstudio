@@ -10,10 +10,12 @@ export function useFabrics() {
   const { user } = useAuth()
   const [fabrics, setFabrics] = useState<FabricWithUrl[]>([])
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
 
   const fetchFabrics = useCallback(async () => {
     if (!user) return
     setLoading(true)
+    setFailed(false)
     try {
       const { data, error } = await supabase
         .from('fabrics')
@@ -39,6 +41,7 @@ export function useFabrics() {
       )
       setFabrics(withUrls)
     } catch {
+      setFailed(true)
       toast.error('Could not load fabrics.')
     } finally {
       setLoading(false)
@@ -61,5 +64,5 @@ export function useFabrics() {
   const patchFabric = (id: string, changes: Partial<Fabric>) =>
     setFabrics(prev => prev.map(f => (f.id === id ? { ...f, ...changes } : f)))
 
-  return { fabrics, loading, refetch: fetchFabrics, deleteFabric, patchFabric }
+  return { fabrics, loading, failed, refetch: fetchFabrics, deleteFabric, patchFabric }
 }

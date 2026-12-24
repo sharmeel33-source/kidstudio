@@ -2,6 +2,7 @@
 import { useMemo, useState } from 'react'
 import { Copy, Download, Loader2, Share2, Megaphone } from 'lucide-react'
 import { toast } from 'sonner'
+import LoadError from '@/components/LoadError'
 import PageHeader from '@/components/PageHeader'
 import EmptyState from '@/components/EmptyState'
 import { Button } from '@/components/ui/button'
@@ -13,7 +14,7 @@ import { AI_BACKGROUND_ENABLED, requestBackground, SCENES, type SceneId } from '
 import { BACKGROUNDS, composePicture, FORMATS, type Background, type Format } from './compose'
 
 export default function MarketingPage() {
-  const { designs, loading, error } = useDesigns()
+  const { designs, loading, error, refetch } = useDesigns()
   const { brandName } = useProfile()
   const [chosen, setChosen] = useState<string | null>(null)
   const [format, setFormat] = useState<Format>('square')
@@ -76,7 +77,7 @@ export default function MarketingPage() {
     <>
       <PageHeader title="Marketing" subtitle="A picture and a caption for each design, ready to share. The app never posts for you." />
       {loading && <div className="h-32 animate-pulse rounded-2xl bg-surface-muted" />}
-      {error && <p className="rounded-xl bg-accent-soft px-3 py-2 text-sm text-text">{error}</p>}
+      {error && <LoadError what="your designs" detail={error} onRetry={refetch} />}
       {!loading && !error && designs.length === 0 && (
         <EmptyState icon={Megaphone} title="No designs yet" description="Save a design in the studio, then come back to share it." />
       )}

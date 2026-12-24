@@ -7,6 +7,8 @@ import { Card, CardContent, CardDescription, CardTitle } from '@/components/ui/c
 import { Button } from '@/components/ui/button'
 import DesignCard from '@/features/designs/DesignCard'
 import { useDesigns } from '@/features/designs/designStore'
+import { useAuth } from '@/app/AuthProvider'
+import { toast } from 'sonner'
 
 const quickActions = [
   {
@@ -39,6 +41,10 @@ const item = {
 }
 
 export default function DashboardPage() {
+  const { signOut } = useAuth()
+  async function handleSignOut() {
+    try { await signOut() } catch { toast.error('Sign out failed. Please try again.') }
+  }
   const { designs, loading, error } = useDesigns()
 
   return (
@@ -119,23 +125,32 @@ export default function DashboardPage() {
         )}
       </section>
 
-      {/* Phones have no sidebar, so these links live here too */}
-      <div className="md:hidden mt-8 flex justify-center">
-        <Link
-          to="/settings"
-          className="min-h-[44px] flex items-center px-4 text-sm underline"
-          style={{ color: 'var(--color-text-muted)', fontFamily: 'var(--font-sans)' }}
-        >
-          Settings
-        </Link>
-        <Link
-          to="/about"
-          className="min-h-[44px] flex items-center px-4 text-sm underline"
-          style={{ color: 'var(--color-text-muted)', fontFamily: 'var(--font-sans)' }}
-        >
-          About &amp; credits
-        </Link>
-      </div>
+      {/* Phones have no sidebar, so everything that is not in the bottom bar lives here */}
+      <section className="md:hidden mt-10" aria-labelledby="more-heading">
+        <h2 id="more-heading" className="text-xs font-semibold uppercase tracking-widest mb-2" style={{ color: 'var(--color-text-muted)' }}>
+          More
+        </h2>
+        <ul className="rounded-[14px] border divide-y overflow-hidden" style={{ borderColor: 'var(--color-border)', backgroundColor: 'var(--color-surface)' }}>
+          {[
+            { to: '/standards', label: 'Placement standards' },
+            { to: '/marketing', label: 'Marketing pictures' },
+            { to: '/settings', label: 'Settings' },
+            { to: '/about', label: 'About & credits' },
+          ].map(link => (
+            <li key={link.to} style={{ borderColor: 'var(--color-border)' }}>
+              <Link to={link.to} className="min-h-[48px] flex items-center justify-between px-4 text-sm" style={{ color: 'var(--color-text)' }}>
+                {link.label}
+                <ArrowRight size={16} aria-hidden />
+              </Link>
+            </li>
+          ))}
+          <li style={{ borderColor: 'var(--color-border)' }}>
+            <button type="button" onClick={handleSignOut} className="min-h-[48px] w-full flex items-center px-4 text-sm text-left cursor-pointer" style={{ color: 'var(--color-text-muted)' }}>
+              Sign out
+            </button>
+          </li>
+        </ul>
+      </section>
     </>
   )
 }

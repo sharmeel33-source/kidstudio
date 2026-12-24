@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Download, FileText, Loader2, MessageCircle, Plus, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
+import LoadError from '@/components/LoadError'
 import PageHeader from '@/components/PageHeader'
 import EmptyState from '@/components/EmptyState'
 import { Button } from '@/components/ui/button'
@@ -122,7 +123,7 @@ export default function TechPackPage() {
       <PageHeader title="Tech Pack" subtitle="A factory-ready PDF for each design. Anything not approved is marked TO BE CONFIRMED." />
 
       {loading && <div className="h-32 animate-pulse rounded-2xl bg-surface-muted" />}
-      {error && <p className="rounded-xl bg-accent-soft px-3 py-2 text-sm text-text">{error}</p>}
+      {error && <LoadError what="your designs" detail={error} onRetry={refetch} />}
       {!loading && !error && designs.length === 0 && (
         <EmptyState icon={FileText} title="No designs yet" description="Save a design in the studio, then come back to make its tech pack." />
       )}

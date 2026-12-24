@@ -8,10 +8,12 @@ export function useLogos() {
   const { user } = useAuth()
   const [logos, setLogos] = useState<LogoWithUrl[]>([])
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
 
   const fetchLogos = useCallback(async () => {
     if (!user) return
     setLoading(true)
+    setFailed(false)
     try {
       const { data, error } = await supabase
         .from('logos')
@@ -39,6 +41,7 @@ export function useLogos() {
       )
       setLogos(withUrls)
     } catch {
+      setFailed(true)
       toast.error('Could not load logos.')
     } finally {
       setLoading(false)
@@ -64,5 +67,5 @@ export function useLogos() {
     fetchLogos()
   }
 
-  return { logos, loading, refetch: fetchLogos, deleteLogo, updateProcessedPath }
+  return { logos, loading, failed, refetch: fetchLogos, deleteLogo, updateProcessedPath }
 }

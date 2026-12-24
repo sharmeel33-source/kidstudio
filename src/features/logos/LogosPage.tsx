@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Image, Plus } from 'lucide-react'
 import PageHeader from '@/components/PageHeader'
 import EmptyState from '@/components/EmptyState'
+import LoadError from '@/components/LoadError'
 import { Button } from '@/components/ui/button'
 import { useLogos } from './useLogos'
 import LogoCard from './LogoCard'
@@ -10,7 +11,7 @@ import LogoBgRemover from './LogoBgRemover'
 import type { LogoWithUrl } from '@/types/database'
 
 export default function LogosPage() {
-  const { logos, loading, refetch, deleteLogo, updateProcessedPath } = useLogos()
+  const { logos, loading, failed, refetch, deleteLogo, updateProcessedPath } = useLogos()
   const [uploadOpen, setUploadOpen] = useState(false)
   const [bgRemoverLogo, setBgRemoverLogo] = useState<LogoWithUrl | null>(null)
 
@@ -33,6 +34,8 @@ export default function LogosPage() {
               style={{ borderColor: 'var(--color-border)', backgroundColor: 'var(--color-surface-muted)', aspectRatio: '1' }} />
           ))}
         </div>
+      ) : failed ? (
+        <LoadError what="your logos" onRetry={refetch} />
       ) : logos.length === 0 ? (
         <EmptyState
           icon={Image}

@@ -19,7 +19,8 @@ const buttonVariants = cva(
       },
       size: {
         default: 'h-11 px-6 py-2 rounded-full text-base',
-        sm: 'h-9 px-4 rounded-full text-sm',
+        // 44 px tall on phones (tap target), compact on desktop
+        sm: 'h-11 md:h-9 px-4 rounded-full text-sm',
         lg: 'h-13 px-8 rounded-full text-lg',
         icon: 'h-11 w-11 rounded-full',
       },

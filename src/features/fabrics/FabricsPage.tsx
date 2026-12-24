@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Layers, Plus } from 'lucide-react'
 import PageHeader from '@/components/PageHeader'
 import EmptyState from '@/components/EmptyState'
+import LoadError from '@/components/LoadError'
 import { Button } from '@/components/ui/button'
 import { useFabrics } from './useFabrics'
 import FabricCard from './FabricCard'
@@ -10,7 +11,7 @@ import FabricDetailsDialog from './FabricDetailsDialog'
 import type { FabricWithUrl } from '@/types/database'
 
 export default function FabricsPage() {
-  const { fabrics, loading, refetch, deleteFabric, patchFabric } = useFabrics()
+  const { fabrics, loading, failed, refetch, deleteFabric, patchFabric } = useFabrics()
   /** null = closed; fabric null = adding a new one */
   const [editing, setEditing] = useState<{ fabric: FabricWithUrl | null } | null>(null)
   const [viewing, setViewing] = useState<FabricWithUrl | null>(null)
@@ -38,6 +39,8 @@ export default function FabricsPage() {
             />
           ))}
         </div>
+      ) : failed ? (
+        <LoadError what="your fabrics" onRetry={refetch} />
       ) : fabrics.length === 0 ? (
         <EmptyState
           icon={Layers}
