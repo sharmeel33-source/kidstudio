@@ -3,8 +3,9 @@
  * buildTechPack() produced: values that are null print as TO BE CONFIRMED.
  * PDF colours live here as one palette because a PDF has no CSS variables.
  */
-import { Document, Image, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
+import { Circle, Document, G, Image, Line, Page, Path, StyleSheet, Svg, Text, View } from '@react-pdf/renderer'
 import { TBC, type Maybe, type TechPackData } from './build'
+import { callouts, shapes, VIEW } from './drawing'
 
 const C = {
   text: '#2B2A28', muted: '#7A746B', line: '#ECE4D8', head: '#F4EEE5', accent: '#C8743C',
@@ -24,6 +25,7 @@ const s = StyleSheet.create({
   cell: { padding: 3, flex: 1, textAlign: 'center' },
   first: { padding: 3, width: 150 },
   how: { padding: 3, width: 110, color: C.muted },
+  ref: { padding: 3, width: 22, color: C.accent, fontFamily: 'Helvetica-Bold' },
   tbc: { color: C.danger, fontFamily: 'Helvetica-Bold' },
   footer: { position: 'absolute', bottom: 20, left: 32, right: 32, flexDirection: 'row', justifyContent: 'space-between', color: C.muted, fontSize: 7 },
   twoCol: { flexDirection: 'row', gap: 14 },
@@ -35,6 +37,8 @@ const s = StyleSheet.create({
 export interface TechPackImages {
   thumbnail: string | null
   fabric: string | null
+  /** colourway fabric pictures by fabric id */
+  fabrics?: Record<string, string | null>
   logos: Record<string, string | null>
 }
 
@@ -51,6 +55,24 @@ function Table({ rows }: { rows: { label: string; value: Maybe }[] }) {
         </View>
       ))}
     </View>
+  )
+}
+
+function FlatDrawing({ data }: { data: TechPackData }) {
+  const input = data.drawing
+  return (
+    <Svg viewBox={`-14 -4 ${VIEW.width + 28} ${VIEW.height + 12}`} style={{ width: 360, height: 360 * (VIEW.height + 12) / (VIEW.width + 28) }}>
+      {shapes(input).map((shape, i) => shape.kind === 'path'
+        ? <Path key={i} d={shape.d!} stroke={C.text} strokeWidth={1.2} fill={C.white} />
+        : <Line key={i} x1={shape.from![0]} y1={shape.from![1]} x2={shape.to![0]} y2={shape.to![1]} stroke={C.muted} strokeWidth={0.8} strokeDasharray={shape.dashed ? '3 3' : undefined} />)}
+      {callouts(input).map(c => (
+        <G key={c.pointId}>
+          <Line x1={c.from[0]} y1={c.from[1]} x2={c.to[0]} y2={c.to[1]} stroke={C.accent} strokeWidth={1.4} />
+          <Circle cx={c.badge[0]} cy={c.badge[1]} r={7} fill={C.accent} />
+          <Text x={c.badge[0] - 3} y={c.badge[1] + 3} style={{ fontSize: 8, fill: C.white }}>{c.ref}</Text>
+        </G>
+      ))}
+    </Svg>
   )
 }
 
@@ -101,7 +123,10 @@ export default function TechPackDocument({ data, images }: { data: TechPackData;
         <Text style={s.h2}>Colourway</Text>
         {data.colourways.map(way => (
           <View key={way.name} wrap={false}>
-            <Text style={s.bold}>{way.name} · {way.fabric}</Text>
+            <View style={[s.twoCol, { alignItems: 'center', marginTop: 4 }]}>
+              {images.fabrics?.[way.fabricId ?? ''] && <Image src={images.fabrics[way.fabricId!]!} style={{ width: 36, height: 36, objectFit: 'cover' }} />}
+              <Text style={s.bold}>{way.name} · {way.fabric}</Text>
+            </View>
             {way.swatches.map(sw => (
               <View key={sw.label} style={[s.row, { alignItems: 'center', paddingVertical: 2 }]}>
                 {sw.hex ? <View style={[s.swatch, { backgroundColor: sw.hex }]} /> : <View style={s.swatch} />}
@@ -127,6 +152,17 @@ export default function TechPackDocument({ data, images }: { data: TechPackData;
         <Footer data={data} />
       </Page>
 
+      <Page size="A4" style={s.page}>
+        <Text style={s.h2}>Technical drawing</Text>
+        <Text style={s.muted}>Front flat, schematic. NOT TO SCALE: it shows the parts of the garment and where each measurement is taken. Letters match the “Ref” column of the measurement table.</Text>
+        <View style={{ alignItems: 'center', marginTop: 10 }}><FlatDrawing data={data} /></View>
+        {data.measurements.state === 'approved'
+          ? data.measurements.rows.filter(r => r.ref).map(r => <Text key={r.pointId} style={{ marginBottom: 2 }}><Text style={s.ref}>{r.ref}  </Text>{r.label}{r.how ? ` — ${r.how}` : ''}</Text>)
+          : <Text style={s.tbc}>Measurement points are TO BE CONFIRMED: no approved size chart is linked.</Text>}
+        <Text style={[s.muted, { marginTop: 8 }]}>Buttons are not drawn because their number is to be confirmed. The back view and construction details are not included in this version.</Text>
+        <Footer data={data} />
+      </Page>
+
       <Page size="A4" orientation="landscape" style={s.page}>
         <Text style={s.h2}>Measurements</Text>
         {m.state === 'none' ? (
@@ -141,12 +177,14 @@ export default function TechPackDocument({ data, images }: { data: TechPackData;
               {m.unit === 'cm' ? ' (to 0.1 cm)' : ' (to the nearest ⅛ inch)'}. “c” marks a value calculated from a base size and grading steps.
             </Text>
             <View style={[s.head, { marginTop: 6 }]}>
+              <Text style={[s.ref, s.bold]}>Ref</Text>
               <Text style={[s.first, s.bold]}>Measurement</Text>
               <Text style={[s.how, s.bold]}>How to measure</Text>
               {m.sizes.map(size => <Text key={size} style={[s.cell, s.bold]}>{size}</Text>)}
             </View>
             {m.rows.map(row => (
               <View key={row.pointId} style={s.row} wrap={false}>
+                <Text style={s.ref}>{row.ref ?? ''}</Text>
                 <Text style={s.first}>{row.label}</Text>
                 <View style={s.how}>{row.how ? <Text>{row.how}</Text> : <Text style={s.tbc}>TBC</Text>}</View>
                 {row.cells.map((cell, i) => (

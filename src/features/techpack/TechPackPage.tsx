@@ -1,6 +1,6 @@
 /** Tech Pack: pick a design, see what is still to be confirmed, download the factory PDF. */
 import { useMemo, useState } from 'react'
-import { AlertTriangle, CheckCircle2, Download, FileText, Loader2, MessageCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Download, FileText, Loader2, MessageCircle, Plus, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import PageHeader from '@/components/PageHeader'
@@ -14,7 +14,8 @@ import { useStandards } from '@/features/logos/standards/useStandards'
 import { useApprovedVersions } from '@/features/sizing/chartStore'
 import { useProfile } from '@/features/settings/profile'
 import type { Unit } from '@/lib/units'
-import { buildTechPack } from './build'
+import { BUTTON_SWATCHES, buttonThreadFor } from '@/features/garments/boys-shirt/trims'
+import { buildTechPack, type ExtraColourway } from './build'
 import { toDataUrl } from './images'
 
 const fileName = (name: string) => `${name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'design'}-tech-pack.pdf`
@@ -29,6 +30,8 @@ export default function TechPackPage() {
   const [chosen, setChosen] = useState<string | null>(null)
   const [unit, setUnit] = useState<Unit>('cm')
   const [busy, setBusy] = useState(false)
+  const [extras, setExtras] = useState<{ id: number; fabricId: string; button: string }[]>([])
+  const FIELD = 'h-11 rounded-xl border border-border bg-surface px-3 text-base text-text'
 
   const design = designs.find(d => d.id === chosen) ?? null
   const data = useMemo(() => {
@@ -42,14 +45,22 @@ export default function TechPackPage() {
       logoNames: Object.fromEntries(logos.map(l => [l.id, l.name])),
       unit,
       now: new Date(),
+      extraColourways: extras.map((x): ExtraColourway => ({
+        fabric: fabrics.find(f => f.id === x.fabricId) ?? null,
+        buttonColour: x.button || null,
+        buttonThread: x.button ? buttonThreadFor(x.button) : null,
+      })),
     })
-  }, [design, fabrics, brandName, versions, standards, logos, unit])
+  }, [design, fabrics, brandName, versions, standards, logos, unit, extras])
 
   async function download(share = false) {
     if (!design || !data) return
     setBusy(true)
     try {
       const fabric = fabrics.find(f => f.id === design.fabric_id)
+      const fabricPictures = Object.fromEntries(await Promise.all(
+        [...new Set(extras.map(x => x.fabricId).filter(Boolean))].map(async id => [id, await toDataUrl(fabrics.find(f => f.id === id)?.imageUrl ?? null)] as const),
+      ))
       const [thumbnail, fabricPicture, logoPictures] = await Promise.all([
         toDataUrl(design.thumbnail),
         toDataUrl(fabric?.imageUrl ?? null),
@@ -64,7 +75,7 @@ export default function TechPackPage() {
         import('./TechPackDocument'),
       ])
       const blob = await pdf(
-        <TechPackDocument data={data} images={{ thumbnail, fabric: fabricPicture, logos: Object.fromEntries(logoPictures) }} />,
+        <TechPackDocument data={data} images={{ thumbnail, fabric: fabricPicture, fabrics: { ...fabricPictures, ...(fabric ? { [fabric.id]: fabricPicture } : {}) }, logos: Object.fromEntries(logoPictures) }} />,
       ).toBlob()
       const file = new File([blob], fileName(design.name), { type: 'application/pdf' })
       if (share && navigator.canShare?.({ files: [file] })) {
@@ -135,6 +146,34 @@ export default function TechPackPage() {
                     {u === 'cm' ? 'cm' : 'inches'}
                   </button>
                 ))}
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <p className="text-sm font-medium text-text">Colourways</p>
+                <p className="text-sm text-text-muted">Colourway 1 is this design as saved. Add more to show the same shirt in another fabric or button colour. They are used for this PDF only and are not saved.</p>
+                {extras.map((x, i) => (
+                  <div key={x.id} className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm text-text">Colourway {i + 2}</span>
+                    <select className={FIELD} aria-label={`Fabric for colourway ${i + 2}`} value={x.fabricId}
+                      onChange={e => setExtras(list => list.map(y => (y.id === x.id ? { ...y, fabricId: e.target.value } : y)))}>
+                      <option value="">Choose a fabric</option>
+                      {fabrics.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+                    </select>
+                    <select className={FIELD} aria-label={`Buttons for colourway ${i + 2}`} value={x.button}
+                      onChange={e => setExtras(list => list.map(y => (y.id === x.id ? { ...y, button: e.target.value } : y)))}>
+                      <option value="">Same buttons as the design</option>
+                      {BUTTON_SWATCHES.map(b => <option key={b.hex} value={b.hex}>{b.name} buttons</option>)}
+                    </select>
+                    <Button type="button" variant="outline" aria-label={`Remove colourway ${i + 2}`}
+                      onClick={() => setExtras(list => list.filter(y => y.id !== x.id))}><X size={16} /></Button>
+                  </div>
+                ))}
+                {extras.length < 5 && (
+                  <Button type="button" variant="outline" className="self-start"
+                    onClick={() => setExtras(list => [...list, { id: Date.now(), fabricId: '', button: '' }])}>
+                    <Plus size={16} /> Add a colourway
+                  </Button>
+                )}
               </div>
 
               {data.open.length === 0 ? (

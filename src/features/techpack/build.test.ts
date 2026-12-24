@@ -159,6 +159,26 @@ describe('buildTechPack: fabric, BOM, colourways', () => {
     expect(data.colourways).toHaveLength(1)
     expect(data.colourways[0].swatches[0].hex).toBeNull()
   })
+  it('adds extra colourways with their own fabric and buttons, and lists what is missing', () => {
+    const other = { ...fabric, id: 'f2', name: 'Green stripe', gsm: null }
+    const data = buildTechPack(base({
+      extraColourways: [{ fabric: other, buttonColour: '#f4f2ec', buttonThread: '#aaaaaa' }, { fabric: null, buttonColour: null, buttonThread: null }],
+    }))
+    expect(data.colourways.map(c => c.name)).toEqual(['Colourway 1 (this design)', 'Colourway 2', 'Colourway 3'])
+    expect(data.colourways[1].fabric).toBe('Green stripe')
+    expect(data.colourways[1].swatches[0].hex).toBe('#f4f2ec')
+    expect(data.colourways[2].swatches[0].hex).toBeNull()
+    expect(data.open).toContain('Colourway 2: fabric composition or weight is missing.')
+    expect(data.open).toContain('Colourway 3: no fabric chosen.')
+  })
+  it('gives measurements a drawing letter in drawing order', () => {
+    const data = buildTechPack(base())
+    if (data.measurements.state !== 'approved') throw new Error('expected a chart')
+    const lettered = data.measurements.rows.filter(r => r.ref).map(r => `${r.ref}:${r.pointId}`)
+    expect(lettered.slice(0, 3)).toEqual(['A:chest', 'B:body_length', 'C:shoulder'])
+    expect(data.drawing.refs.chest).toBe('A')
+    expect(data.measurements.rows.find(r => r.pointId === 'collar')!.ref).toBeTruthy()
+  })
   it('carries the brand and a date but does not make one up', () => {
     const data = buildTechPack(base({ brand: 'Little Loom' }))
     expect(data.brand).toBe('Little Loom')

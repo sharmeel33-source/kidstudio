@@ -9,7 +9,7 @@ import { Card } from '@/components/ui/card'
 import { useDesigns } from '@/features/designs/designStore'
 import { useProfile } from '@/features/settings/profile'
 import { buildCaption } from './caption'
-import { composePicture, FORMATS, type Format } from './compose'
+import { BACKGROUNDS, composePicture, FORMATS, type Background, type Format } from './compose'
 
 export default function MarketingPage() {
   const { designs, loading, error } = useDesigns()
@@ -18,6 +18,7 @@ export default function MarketingPage() {
   const [format, setFormat] = useState<Format>('square')
   const [edited, setEdited] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
+  const [background, setBackground] = useState<Background>('studio')
 
   const design = designs.find(d => d.id === chosen) ?? null
   const caption = useMemo(() => (design ? buildCaption(design, brandName) : null), [design, brandName])
@@ -34,7 +35,7 @@ export default function MarketingPage() {
 
   async function make(): Promise<File | null> {
     if (!design?.thumbnail) { toast.error('Save this design in the studio first, so it has a picture.'); return null }
-    const blob = await composePicture(design.thumbnail, format, brandName)
+    const blob = await composePicture(design.thumbnail, format, brandName, background)
     return new File([blob], `${design.name.replace(/[^\p{L}\p{N}]+/gu, '-') || 'design'}-${format}.jpg`, { type: 'image/jpeg' })
   }
 
@@ -92,6 +93,15 @@ export default function MarketingPage() {
                   <button key={f} type="button" onClick={() => setFormat(f)}
                     className={`min-h-[44px] rounded-full border px-4 text-sm ${format === f ? 'border-accent bg-accent-soft' : 'border-border bg-surface'}`}>
                     {FORMATS[f].label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm text-text-muted">Background</span>
+                {(Object.keys(BACKGROUNDS) as Background[]).map(b => (
+                  <button key={b} type="button" onClick={() => setBackground(b)}
+                    className={`min-h-[44px] rounded-full border px-4 text-sm ${background === b ? 'border-accent bg-accent-soft' : 'border-border bg-surface'}`}>
+                    {BACKGROUNDS[b].label}
                   </button>
                 ))}
               </div>

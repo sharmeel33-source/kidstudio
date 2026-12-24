@@ -19,6 +19,7 @@ import { cellValue, describeTrace } from '@/features/sizing/grading'
 import type { VersionRow } from '@/features/sizing/schema'
 import type { Standard } from '@/features/logos/standards/schema'
 import type { Fabric } from '@/types/database'
+import { assignRefs, type DrawingInput } from './drawing'
 import { formatLength, type Unit } from '@/lib/units'
 
 export const TBC = 'TO BE CONFIRMED'
@@ -38,6 +39,8 @@ export interface MeasurementCell {
 
 export interface MeasurementRow {
   pointId: string
+  /** the letter on the drawing, if this measurement is shown there */
+  ref: string | null
   label: string
   how: Maybe
   /** one cell per size; null = missing, printed as TO BE CONFIRMED */
@@ -68,6 +71,7 @@ export interface BomLine { item: string; detail: string; quantity: Maybe }
 
 export interface Colourway {
   name: string
+  fabricId: string | null
   fabric: string
   swatches: { label: string; hex: Maybe }[]
 }
@@ -84,6 +88,7 @@ export interface TechPackData {
   logos: LogoSpec[]
   bom: BomLine[]
   colourways: Colourway[]
+  drawing: DrawingInput
   notes: string[]
   /** everything still to be confirmed, in plain words */
   open: string[]
@@ -99,6 +104,15 @@ export interface BuildInput {
   logoNames: Record<string, string>
   unit: Unit
   now: Date
+  /** more colourways of the same design: another fabric and/or button colours (chosen when the pack is made) */
+  extraColourways?: ExtraColourway[]
+}
+
+export interface ExtraColourway {
+  fabric: Fabric | null
+  /** null = the same as the design */
+  buttonColour: string | null
+  buttonThread: string | null
 }
 
 const present = (text: string | null | undefined): Maybe => (text && text.trim() ? text.trim() : null)
@@ -130,8 +144,9 @@ function measurementsSection(input: BuildInput, open: string[]): MeasurementsSec
     !otherSleeves.includes(point.id) && (wantsPocket || !POCKET_POINT_IDS.includes(point.id)))
 
   let missing = 0
-  const rows = points.map(point => ({
+  const rows: MeasurementRow[] = points.map(point => ({
     pointId: point.id,
+    ref: null,
     label: point.label,
     how: present(point.how),
     cells: chart.sizes.map(size => {
@@ -152,9 +167,12 @@ function measurementsSection(input: BuildInput, open: string[]): MeasurementsSec
   for (const id of needed) {
     if (points.some(p => p.id === id)) continue
     const label = DEFAULT_POINTS.find(p => p.id === id)?.label ?? id
-    rows.push({ pointId: id, label, how: null, cells: chart.sizes.map(() => null) })
+    rows.push({ pointId: id, ref: null, label, how: null, cells: chart.sizes.map(() => null) })
     missing += chart.sizes.length
   }
+  const refs = assignRefs(rows.map(r => r.pointId), design.sleeve, design.pocket_count)
+  rows.forEach(row => { row.ref = refs[row.pointId] ?? null })
+  rows.sort((a, b) => (a.ref ?? '~').localeCompare(b.ref ?? '~'))
   if (missing) open.push(`${missing} measurement value(s) are missing from the size chart.`)
   if (rows.some(r => !r.how)) open.push('Some measurements have no “how to measure” note.')
   return {
@@ -274,6 +292,7 @@ export function buildTechPack(input: BuildInput): TechPackData {
 
   const colourway: Colourway = {
     name: 'Colourway 1 (this design)',
+    fabricId: fabric?.id ?? null,
     fabric: fabric?.name ?? 'No fabric chosen',
     swatches: [
       { label: 'Buttons', hex: trims.buttonColour },
@@ -282,6 +301,27 @@ export function buildTechPack(input: BuildInput): TechPackData {
     ],
   }
 
+  const colourways = [colourway, ...(input.extraColourways ?? []).map((extra, i): Colourway => {
+    const name = `Colourway ${i + 2}`
+    if (!extra.fabric) open.push(`${name}: no fabric chosen.`)
+    else if (!extra.fabric.composition || !extra.fabric.gsm) open.push(`${name}: fabric composition or weight is missing.`)
+    const button = extra.buttonColour ?? trims.buttonColour
+    const thread = extra.buttonThread ?? trims.buttonThread
+    return {
+      name,
+      fabricId: extra.fabric?.id ?? null,
+      fabric: extra.fabric?.name ?? 'No fabric chosen',
+      swatches: [
+        { label: 'Buttons', hex: button },
+        { label: 'Button thread', hex: thread },
+        ...(trims.pockets ? [{ label: 'Pocket topstitching', hex: trims.topstitch }] : []),
+      ],
+    }
+  })]
+
+  const refs = measurements.state === 'approved'
+    ? Object.fromEntries(measurements.rows.flatMap(r => (r.ref ? [[r.pointId, r.ref] as const] : [])))
+    : {}
   return {
     title: 'Tech pack',
     brand,
@@ -293,7 +333,8 @@ export function buildTechPack(input: BuildInput): TechPackData {
     measurements,
     logos,
     bom,
-    colourways: [colourway],
+    colourways,
+    drawing: { sleeve: design.sleeve, collar: design.collar, pockets: trims.pockets, pocketStyle: trims.pocketStyle, refs },
     notes: [
       'All measurements and logo sizes come from the approved size chart and approved placement standards named in this document. Anything marked TO BE CONFIRMED has not been approved yet and must not be produced from.',
       'The picture is a computer preview. Its proportions and the screen colours are not measurements or thread, ink or button colour codes.',
