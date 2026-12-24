@@ -304,9 +304,11 @@ export default function SizeChartPage() {
         <Pill active={unit === 'inch'} onClick={() => setUnit('inch')}>inch</Pill>
         {editable && (
           <div className="ml-auto flex flex-wrap gap-2">
-            <Button variant="outline" type="button" onClick={() => setReadingPhoto(true)}>
-              <Camera size={16} /> Read from photo
-            </Button>
+            {import.meta.env.VITE_ENABLE_CHART_PHOTO === 'yes' && (
+              <Button variant="outline" type="button" onClick={() => setReadingPhoto(true)}>
+                <Camera size={16} /> Read from photo
+              </Button>
+            )}
             <Button variant="outline" type="button" onClick={() => setPasting(true)}>
               <ClipboardPaste size={16} /> Paste from spreadsheet
             </Button>

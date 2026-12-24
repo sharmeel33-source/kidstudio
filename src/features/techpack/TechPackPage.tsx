@@ -1,6 +1,6 @@
 /** Tech Pack: pick a design, see what is still to be confirmed, download the factory PDF. */
 import { useMemo, useState } from 'react'
-import { AlertTriangle, CheckCircle2, Download, FileText, Loader2 } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Download, FileText, Loader2, MessageCircle } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import PageHeader from '@/components/PageHeader'
@@ -45,7 +45,7 @@ export default function TechPackPage() {
     })
   }, [design, fabrics, brandName, versions, standards, logos, unit])
 
-  async function download() {
+  async function download(share = false) {
     if (!design || !data) return
     setBusy(true)
     try {
@@ -66,17 +66,27 @@ export default function TechPackPage() {
       const blob = await pdf(
         <TechPackDocument data={data} images={{ thumbnail, fabric: fabricPicture, logos: Object.fromEntries(logoPictures) }} />,
       ).toBlob()
+      const file = new File([blob], fileName(design.name), { type: 'application/pdf' })
+      if (share && navigator.canShare?.({ files: [file] })) {
+        // the phone's share sheet lists WhatsApp; the file goes straight into the chat
+        await navigator.share({ files: [file], text: `${design.name} tech pack` })
+        return
+      }
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
       link.download = fileName(design.name)
       link.click()
       setTimeout(() => URL.revokeObjectURL(url), 10_000)
+      if (share) {
+        // this device cannot share files: the PDF was saved, so open WhatsApp for the message
+        window.open(`https://wa.me/?text=${encodeURIComponent(`${design.name} tech pack (PDF attached from my downloads)`)}`, '_blank', 'noopener')
+      }
       toast.success(data.open.length
         ? `PDF saved. It still has ${data.open.length} item(s) marked TO BE CONFIRMED.`
         : 'PDF saved.')
-    } catch {
-      toast.error('The PDF could not be made. Please try again.')
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') toast.error('The PDF could not be made. Please try again.')
     } finally {
       setBusy(false)
     }
@@ -143,10 +153,15 @@ export default function TechPackPage() {
                 </div>
               )}
 
-              <Button type="button" disabled={busy} onClick={download} className="self-start">
-                {busy ? <Loader2 className="animate-spin" size={16} /> : <Download size={16} />}
-                {busy ? 'Making the PDF…' : 'Download tech pack (PDF)'}
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" disabled={busy} onClick={() => download()}>
+                  {busy ? <Loader2 className="animate-spin" size={16} /> : <Download size={16} />}
+                  {busy ? 'Making the PDF…' : 'Download tech pack (PDF)'}
+                </Button>
+                <Button type="button" variant="outline" disabled={busy} onClick={() => download(true)}>
+                  <MessageCircle size={16} /> Send on WhatsApp
+                </Button>
+              </div>
               <Link to="/marketing" className="text-sm text-accent underline">Make a picture and caption to share</Link>
             </Card>
           )}
