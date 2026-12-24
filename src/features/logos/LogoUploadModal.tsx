@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/app/AuthProvider'
 import { safeFilename } from '@/lib/imageUtils'
+import { logoFormat, unsupportedLogoMessage } from './logoFormat'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 
@@ -38,6 +39,7 @@ export default function LogoUploadModal({ open, onClose, onUploaded }: LogoUploa
 
   function onFileSelected(f: File | undefined) {
     if (!f) return
+    if (!logoFormat(f)) { toast.error(unsupportedLogoMessage(f)); return }
     setFile(f)
     setPreviewUrl(URL.createObjectURL(f))
     setName(f.name.replace(/\.[^.]+$/, ''))
@@ -59,13 +61,15 @@ export default function LogoUploadModal({ open, onClose, onUploaded }: LogoUploa
       const compressed = await imageCompression(file, {
         maxSizeMB: 0.3, maxWidthOrHeight: 1200, useWebWorker: true,
       })
-      const ext = file.type === 'image/png' ? 'png' : 'jpg'
+      const format = logoFormat(file)
+      if (!format) throw new Error(unsupportedLogoMessage(file))
+      const ext = format.ext
       const filename = `${Date.now()}-${safeFilename(name)}.${ext}`
       const storagePath = `${user.id}/${filename}`
 
       const { error: uploadError } = await supabase.storage
         .from('logos')
-        .upload(storagePath, compressed, { contentType: file.type, upsert: false })
+        .upload(storagePath, compressed, { contentType: format.contentType, upsert: false })
       if (uploadError) throw uploadError
 
       const { error: dbError } = await supabase.from('logos').insert({

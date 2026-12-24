@@ -144,6 +144,17 @@ export const giveAiConsent = () => {
   try { localStorage.setItem(CONSENT_KEY, 'yes') } catch { /* private mode: ask again next time */ }
 }
 
+// a size chart photo may show a supplier's name, prices or phone numbers
+const CHART_CONSENT_KEY = 'kidstudio.ai-consent-chart.1'
+
+export const hasChartConsent = () => {
+  try { return localStorage.getItem(CHART_CONSENT_KEY) === 'yes' } catch { return false }
+}
+
+export const giveChartConsent = () => {
+  try { localStorage.setItem(CHART_CONSENT_KEY, 'yes') } catch { /* private mode: ask again next time */ }
+}
+
 // a label shows more than a fabric does, so it is asked about separately
 const LABEL_CONSENT_KEY = 'kidstudio.ai-consent-label.1'
 

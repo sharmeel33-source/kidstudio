@@ -61,7 +61,7 @@ export async function loadPhoto(file: Blob, keepAsIs = false): Promise<Photo> {
     const image = new Image()
     image.src = url
     await image.decode().catch(() => {
-      throw new Error('This photo format could not be opened. Please use a JPG or PNG.')
+      throw new Error('This photo format could not be opened (HEIC photos only open on Apple devices). Please use a JPG, PNG or WebP.')
     })
     const fit = Math.min(1, MAX_PHOTO_SIDE / Math.max(image.naturalWidth, image.naturalHeight))
     const canvas = scaled(image, image.naturalWidth * fit, image.naturalHeight * fit)

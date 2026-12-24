@@ -1,7 +1,7 @@
 /** One size chart: its versions, the table, grading, paste, warnings and approval. */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useParams } from 'react-router-dom'
-import { ArrowLeft, CheckCircle2, ClipboardPaste, CopyPlus, Minus, Plus, Save, Send, Undo2 } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, Camera, ClipboardPaste, CopyPlus, Minus, Plus, Save, Send, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -22,6 +22,7 @@ import { cellValue, describeTrace } from './grading'
 import GradingDialog from './GradingDialog'
 import IssuesPanel from './IssuesPanel'
 import PasteDialog from './PasteDialog'
+import ChartPhotoDialog from './ChartPhotoDialog'
 import StandardsPanel from './StandardsPanel'
 import { useStandards } from '@/features/logos/standards/useStandards'
 import PointsEditor from './PointsEditor'
@@ -50,6 +51,7 @@ export default function SizeChartPage() {
   const [selected, setSelected] = useState<{ pointId: string; sizeId: string } | null>(null)
   const [grading, setGradingFor] = useState<string | null>(null)
   const [pasting, setPasting] = useState(false)
+  const [readingPhoto, setReadingPhoto] = useState(false)
   const [editingPoints, setEditingPoints] = useState(false)
   const [removing, setRemoving] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -301,9 +303,14 @@ export default function SizeChartPage() {
         <Pill active={unit === 'cm'} onClick={() => setUnit('cm')}>cm</Pill>
         <Pill active={unit === 'inch'} onClick={() => setUnit('inch')}>inch</Pill>
         {editable && (
-          <Button variant="outline" type="button" className="ml-auto" onClick={() => setPasting(true)}>
-            <ClipboardPaste size={16} /> Paste from spreadsheet
-          </Button>
+          <div className="ml-auto flex flex-wrap gap-2">
+            <Button variant="outline" type="button" onClick={() => setReadingPhoto(true)}>
+              <Camera size={16} /> Read from photo
+            </Button>
+            <Button variant="outline" type="button" onClick={() => setPasting(true)}>
+              <ClipboardPaste size={16} /> Paste from spreadsheet
+            </Button>
+          </div>
         )}
       </div>
 
@@ -429,6 +436,19 @@ export default function SizeChartPage() {
           onSave={rule => {
             change(setGrading(content, grading, rule))
             setGradingFor(null)
+          }}
+        />
+      )}
+
+      {readingPhoto && (
+        <ChartPhotoDialog
+          chart={content}
+          onClose={() => setReadingPhoto(false)}
+          onApply={(rows, replace) => {
+            const result = applyRows(content, rows, { replace, source: 'read' })
+            change(result.chart)
+            setReadingPhoto(false)
+            toast.success(`Filled ${result.filled} value(s) read from the photo${result.kept ? `, kept ${result.kept} already there` : ''}. They are still a draft: check them, then save.`)
           }}
         />
       )}

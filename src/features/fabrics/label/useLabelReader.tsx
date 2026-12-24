@@ -18,7 +18,7 @@ const MESSAGES: Record<string, string> = {
 const SEND_SIDE = 1600
 const SEARCH_SIDE = 200
 
-function copyOf(source: HTMLCanvasElement, sx: number, sy: number, sw: number, sh: number, side: number) {
+export function copyOf(source: HTMLCanvasElement, sx: number, sy: number, sw: number, sh: number, side: number) {
   const scale = Math.min(1, side / Math.max(sw, sh))
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, Math.round(sw * scale))
