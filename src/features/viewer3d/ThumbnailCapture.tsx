@@ -5,7 +5,7 @@ import type { LogoUniforms } from '@/features/logos/effects/logoMaterial'
 
 export type CaptureFn = () => string | null
 
-const SIZE = 320
+const SIZE = 768
 
 /** Lets the page take a small front-view picture of the design when it is saved. */
 export default function ThumbnailCapture({ captureRef }: { captureRef: RefObject<CaptureFn | null> }) {
@@ -45,7 +45,7 @@ export default function ThumbnailCapture({ captureRef }: { captureRef: RefObject
 
       selected.forEach(u => { u.value = 1 })
       gl.render(scene, camera)
-      return out.toDataURL('image/jpeg', 0.8)
+      return out.toDataURL('image/jpeg', 0.88)
     }
     return () => { captureRef.current = null }
   }, [captureRef, gl, scene, camera])
