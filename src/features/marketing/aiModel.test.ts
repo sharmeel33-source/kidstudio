@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { MODELS, MODEL_AGES, MODEL_MESSAGES, modelReplySchema } from './aiModel'
 
 const source = readFileSync('supabase/functions/ai-advisor/index.ts', 'utf8').replace(/\r\n/g, '\n')
-const rules = /const MODEL_RULES = '([^']*)'/.exec(source)?.[1] ?? ''
+const rules = /const MODEL_COPY = '([^']*)'/.exec(source)?.[1] ?? ''
 
 describe('AI model picture contract', () => {
   it('accepts a picture reply and rejects anything else', () => {
@@ -20,7 +20,7 @@ describe('AI model picture contract', () => {
     expect(source).toMatch(/professional, modern fashion studio photograph/)
   })
   it('tells the model to copy the shirt exactly, with no text or watermark', () => {
-    expect(rules).toMatch(/exact copy/)
+    expect(rules).toMatch(/Copy the shirt exactly/)
     expect(rules).toMatch(/Do not redraw/)
     expect(source).toContain('no watermark')
   })
@@ -36,5 +36,19 @@ describe('AI model picture contract', () => {
   })
   it('has a friendly message for every code', () => {
     for (const code of ['not_set_up', 'limit', 'resting', 'busy', 'signed_out', 'failed']) expect(MODEL_MESSAGES[code]).toBeTruthy()
+  })
+})
+
+describe('the fabric must be copied as exactly as the AI can', () => {
+  it('asks for the same pattern, colours and pattern size, on every part of the shirt', () => {
+    expect(rules).toMatch(/same pattern, the same colours, and the same pattern size/)
+    expect(rules).toMatch(/both sleeves, the collar and the pocket/)
+    expect(rules).toMatch(/Do not add any other print/)
+  })
+  it('uses the fabric\'s few saved words only when they are plain words', () => {
+    const clean = /const cleanLook = [\s\S]*?\n}\n/.exec(source)?.[0] ?? ''
+    expect(clean).toContain('text.length <= 80')
+    expect(clean).toContain('\\p{L}\\p{N}')
+    expect(source).toContain('cleanLook(body.pattern)')
   })
 })

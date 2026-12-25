@@ -1,6 +1,6 @@
 /** Marketing: a picture and a caption for each design, ready to share. Nothing is posted by the app. */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Camera, Copy, Download, Eye, Loader2, Send, Share2, Megaphone, X } from 'lucide-react'
+import { Camera, Copy, Download, Eye, Loader2, Share2, Megaphone, X } from 'lucide-react'
 import { toast } from 'sonner'
 import LoadError from '@/components/LoadError'
 import PageHeader from '@/components/PageHeader'
@@ -13,7 +13,8 @@ import { isSmallPicture } from '@/features/designs/pictureSize'
 import { useProfile } from '@/features/settings/profile'
 import { buildCaption } from './caption'
 import { AI_BACKGROUND_ENABLED, requestBackground, SCENES, type SceneId } from './aiBackground'
-import { AI_MODEL_ENABLED, INSTAGRAM_APP, INSTAGRAM_WEB, MODELS, modelInputs, requestModelPicture, type ModelId } from './aiModel'
+import { saveImageFile, fileFromDataUrl, SAVE_MESSAGES } from '@/lib/saveFile'
+import { AI_MODEL_ENABLED, MODELS, modelInputs, requestModelPicture, type ModelId } from './aiModel'
 import { useFabrics } from '@/features/fabrics/useFabrics'
 import { BACKGROUNDS, composePhoto, composePicture, FORMATS, type Background, type Format } from './compose'
 
@@ -79,26 +80,38 @@ export default function MarketingPage() {
     return new File([blob], `${design.name.replace(/[^\p{L}\p{N}]+/gu, '-') || 'design'}-${format}.jpg`, { type: 'image/jpeg' })
   }
 
-  async function share(save: boolean) {
+  /** One button: the phone's share list (Instagram, WhatsApp, Messages...). The caption is copied to paste. */
+  async function shareNow() {
     setBusy(true)
     try {
       const file = await make()
       if (!file) return
-      if (!save && navigator.canShare?.({ files: [file] })) {
-        await navigator.clipboard.writeText(text).catch(() => {})
-        await navigator.share({ files: [file], text })
-        toast.success('Caption copied. Paste it in Instagram if it was not filled in.')
+      await navigator.clipboard.writeText(text).catch(() => {})
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file] })
+        toast.success('Caption copied. Paste it where you post (for Instagram, in the caption box).')
         return
       }
-      const url = URL.createObjectURL(file)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = file.name
-      link.click()
-      setTimeout(() => URL.revokeObjectURL(url), 10_000)
-      if (!save) toast.message('This device cannot share pictures directly, so the picture was saved. Copy the caption and post it yourself.')
+      // this device has no share list for pictures: save it, and say so
+      const result = await saveImageFile(file)
+      toast.message(`${SAVE_MESSAGES[result]} Caption copied: post it yourself.`)
     } catch (e) {
       if ((e as Error).name !== 'AbortError') toast.error('Could not make the picture. Please try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function savePicture() {
+    setBusy(true)
+    try {
+      const file = await make()
+      if (file) {
+        const result = await saveImageFile(file)
+        if (result === 'failed') toast.error(SAVE_MESSAGES.failed); else toast.success(SAVE_MESSAGES[result])
+      }
+    } catch {
+      toast.error('Could not make the picture. Please try again.')
     } finally {
       setBusy(false)
     }
@@ -120,51 +133,20 @@ export default function MarketingPage() {
     }
   }
 
-  /** Opens the phone's share list so the person picks Instagram; the caption is copied to paste there. */
-  async function shareToInstagram() {
-    setBusy(true)
-    try {
-      const file = await make()
-      if (!file) return
-      await navigator.clipboard.writeText(text).catch(() => {})
-      if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file] })
-        toast.success('Caption copied. Choose Instagram in the list, then paste the caption.')
-        return
-      }
-      // no share list for pictures here: save the picture, then open Instagram
-      const url = URL.createObjectURL(file)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = file.name
-      link.click()
-      setTimeout(() => URL.revokeObjectURL(url), 10_000)
-      toast.message('Picture saved and caption copied. Opening Instagram: add the saved picture and paste the caption.')
-      const phone = /Android|iPhone|iPad/i.test(navigator.userAgent)
-      setTimeout(() => { if (phone) window.location.href = INSTAGRAM_APP; else window.open(INSTAGRAM_WEB, '_blank', 'noopener') }, 1500)
-    } catch (e) {
-      if ((e as Error).name !== 'AbortError') toast.error('Could not make the picture. Please try again.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  /** Saves the AI picture exactly as the AI made it (full size, no brand name added). */
-  function downloadAiPicture(picture: string, name: string) {
+  /** Saves the AI picture exactly as the AI made it (full size, no brand name added). On an iPhone this opens the share list, where "Save Image" puts it in Photos. */
+  async function downloadAiPicture(picture: string, name: string) {
     const png = picture.startsWith('data:image/png')
-    const link = document.createElement('a')
-    link.href = picture
-    link.download = `${name.replace(/[^\p{L}\p{N}]+/gu, '-') || 'design'}-ai-model.${png ? 'png' : 'jpg'}`
-    link.click()
-    toast.success('AI picture saved.')
+    const file = await fileFromDataUrl(picture, `${name.replace(/[^\p{L}\p{N}]+/gu, '-') || 'design'}-ai-model.${png ? 'png' : 'jpg'}`)
+    const result = await saveImageFile(file)
+    if (result === 'failed') toast.error(SAVE_MESSAGES.failed); else if (result !== 'cancelled') toast.success(SAVE_MESSAGES[result])
   }
 
   async function makeModelPicture() {
     if (!design?.thumbnail) { toast.error('Save this design in the studio first, so it has a picture.'); return }
     setBusy(true)
     try {
-      const cloth = fabrics.find(f => f.id === design.fabric_id)?.imageUrl ?? null
-      const result = await requestModelPicture(await modelInputs(design.thumbnail, cloth), who)
+      const fabric = fabrics.find(f => f.id === design.fabric_id)
+      const result = await requestModelPicture(await modelInputs(design.thumbnail, fabric?.imageUrl ?? null), who, fabric?.pattern_description ?? null)
       if (!result.ok) { toast.error(result.message); return }
       setPhoto(result.url)
       setPhotoAi(true)
@@ -257,11 +239,10 @@ export default function MarketingPage() {
               {!design.thumbnail && !photo && <p className="text-sm text-danger">This design has no picture yet. Open it in the studio and save it.</p>}
               <div className="flex flex-wrap gap-2">
                 <Button type="button" variant="outline" disabled={busy || (!design.thumbnail && !photo)} onClick={showPreview}><Eye size={16} /> Preview</Button>
-                <Button type="button" disabled={busy || (!design.thumbnail && !photo)} onClick={shareToInstagram}><Send size={16} /> Share to Instagram</Button>
-                <Button type="button" variant="outline" disabled={busy || (!design.thumbnail && !photo)} onClick={() => share(false)}>
-                  {busy ? <Loader2 className="animate-spin" size={16} /> : <Share2 size={16} />} Share
+                <Button type="button" disabled={busy || (!design.thumbnail && !photo)} onClick={shareNow}>
+                  {busy ? <Loader2 className="animate-spin" size={16} /> : <Share2 size={16} />} Share now
                 </Button>
-                <Button type="button" variant="outline" disabled={busy || (!design.thumbnail && !photo)} onClick={() => share(true)}><Download size={16} /> Save picture</Button>
+                <Button type="button" variant="outline" disabled={busy || (!design.thumbnail && !photo)} onClick={savePicture}><Download size={16} /> Save picture</Button>
                 <Button type="button" variant="outline" onClick={copy}><Copy size={16} /> Copy caption</Button>
               </div>
               {AI_MODEL_ENABLED && (

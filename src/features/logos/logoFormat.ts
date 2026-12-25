@@ -1,9 +1,9 @@
 /**
  * Which logo file types the app accepts, and how each is stored. The storage
  * bucket allows the same three types (see supabase/security-hardening-2026-12-24.sql).
- * HEIC/HEIF is not decoded by Chrome, Firefox or Edge, so it is refused with a
- * clear message; an iPhone converts its own photos to JPEG when they are
- * chosen through the file picker.
+ * HEIC/HEIF is decoded only by Apple browsers (Safari, and so the iPhone app). There it is
+ * converted to PNG with the browser's own decoder (`heicToPng`): no extra package, which
+ * avoids the LGPL licence of the HEIC decoder libraries. Other browsers refuse it with a clear message.
  */
 export const LOGO_TYPES = {
   'image/jpeg': 'jpg',
@@ -33,6 +33,22 @@ export function isHeic(file: { type: string; name: string }): boolean {
 
 export function unsupportedLogoMessage(file: { type: string; name: string }): string {
   return isHeic(file)
-    ? 'This is a HEIC photo, which most browsers cannot open. On an iPhone, choose it from the Photos picker (it is converted automatically), or save it as JPG or PNG first.'
+    ? 'This is a HEIC photo and this browser cannot open it. Open the app on an iPhone or iPad (they can), or save the picture as JPG or PNG first.'
     : 'Please choose a JPG, PNG or WebP picture.'
+}
+
+/** HEIC/HEIF as a PNG file, using the browser's own decoder; null where the browser cannot open HEIC. */
+export async function heicToPng(file: File): Promise<File | null> {
+  try {
+    const bitmap = await createImageBitmap(file)
+    const canvas = document.createElement('canvas')
+    canvas.width = bitmap.width
+    canvas.height = bitmap.height
+    canvas.getContext('2d')!.drawImage(bitmap, 0, 0)
+    bitmap.close()
+    const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'))
+    return blob ? new File([blob], file.name.replace(/\.[^.]+$/, '') + '.png', { type: 'image/png' }) : null
+  } catch {
+    return null
+  }
 }

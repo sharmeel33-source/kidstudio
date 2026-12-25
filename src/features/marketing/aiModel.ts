@@ -11,6 +11,7 @@ import { z } from 'zod'
 import { supabase } from '@/lib/supabase'
 import { aiImage, type AiImage } from '@/features/advisor/ai'
 import { loadImage } from '@/features/advisor/pictures'
+import { tightShirtPicture } from './cutout'
 
 /** The ages offered for boys (the same list is in the function). */
 export const MODEL_AGES = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14] as const
@@ -37,25 +38,42 @@ export const MODEL_MESSAGES: Record<string, string> = {
 /** Both pictures are shrunk to 504 px: the Cloudflare model only takes pictures smaller than 512 px. */
 const SIDE = 504
 
-/** The saved design preview and (when there is one) the fabric's picture, as small JPEGs for the function. */
+/** The fabric picture repeated twice across and down on one square, so the AI sees the pattern repeat and its size. */
+function tiledFabric(cloth: HTMLImageElement): HTMLCanvasElement {
+  const scale = Math.min(SIDE / 2 / cloth.naturalWidth, SIDE / 2 / cloth.naturalHeight)
+  const [tw, th] = [Math.round(cloth.naturalWidth * scale), Math.round(cloth.naturalHeight * scale)]
+  const canvas = document.createElement('canvas')
+  canvas.width = tw * 2
+  canvas.height = th * 2
+  const ctx = canvas.getContext('2d')!
+  for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) ctx.drawImage(cloth, x * tw, y * th, tw, th)
+  return canvas
+}
+
+/**
+ * What the AI is given, to copy the shirt as exactly as it can: the saved design picture cropped close around the shirt,
+ * and (when there is one) the fabric's picture repeated 2 x 2.
+ */
 export async function modelInputs(design: string, fabricUrl: string | null): Promise<AiImage[]> {
-  const shirt = await loadImage(design)
-  const pictures = [aiImage(shirt, shirt.naturalWidth, shirt.naturalHeight, SIDE)]
+  const shirt = await tightShirtPicture(design)
+  const [sw, sh] = shirt instanceof HTMLCanvasElement ? [shirt.width, shirt.height] : [shirt.naturalWidth, shirt.naturalHeight]
+  const pictures = [aiImage(shirt, sw, sh, SIDE)]
   if (fabricUrl) {
     try {
-      const cloth = await loadImage(fabricUrl)
-      pictures.push(aiImage(cloth, cloth.naturalWidth, cloth.naturalHeight, SIDE))
+      const cloth = tiledFabric(await loadImage(fabricUrl))
+      pictures.push(aiImage(cloth, cloth.width, cloth.height, SIDE))
     } catch { /* without the fabric picture the AI only has the design picture */ }
   }
   return pictures
 }
 
 /** The model picture as a data URL, or the reason there is none. */
-export async function requestModelPicture(pictures: AiImage[], who: ModelId): Promise<{ ok: true; url: string } | { ok: false; message: string }> {
+/** `pattern` is the fabric's saved few words about how it looks (for example "small navy-and-white gingham check"). */
+export async function requestModelPicture(pictures: AiImage[], who: ModelId, pattern: string | null = null): Promise<{ ok: true; url: string } | { ok: false; message: string }> {
   const fail = (code = 'failed') => ({ ok: false as const, message: MODEL_MESSAGES[code] ?? MODEL_MESSAGES.failed })
   if (!pictures.length) return fail()
   try {
-    const { data, error } = await supabase.functions.invoke('ai-advisor', { body: { action: 'model', who, images: pictures } })
+    const { data, error } = await supabase.functions.invoke('ai-advisor', { body: { action: 'model', who, images: pictures, ...(pattern && { pattern }) } })
     if (error) return fail((error as { context?: { status?: number } }).context?.status === 404 ? 'not_set_up' : 'failed')
     const reply = modelReplySchema.parse(data)
     if (!reply.ok || !reply.image) return fail(reply.code)
@@ -64,7 +82,3 @@ export async function requestModelPicture(pictures: AiImage[], who: ModelId): Pr
     return fail()
   }
 }
-
-/** Opens Instagram after the picture is saved and the caption copied (phones with no share sheet for pictures). */
-export const INSTAGRAM_APP = 'instagram://app'
-export const INSTAGRAM_WEB = 'https://www.instagram.com/'

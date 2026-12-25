@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CUTOUT_LIMITS, isUsableCutout, transparentShare } from './cutout'
+import { CUTOUT_LIMITS, isUsableCutout, opaqueBounds, transparentShare } from './cutout'
 
 const pixels = (alphas: number[]) => Uint8ClampedArray.from(alphas.flatMap(a => [10, 20, 30, a]))
 
@@ -24,5 +24,19 @@ describe('isUsableCutout', () => {
     expect(isUsableCutout(0.4)).toBe(true)
     expect(isUsableCutout(CUTOUT_LIMITS.min)).toBe(true)
     expect(isUsableCutout(CUTOUT_LIMITS.max)).toBe(true)
+  })
+})
+
+describe('opaqueBounds', () => {
+  const picture = (w: number, h: number, boxes: [number, number][]) => {
+    const data = new Uint8Array(w * h * 4)
+    for (const [x, y] of boxes) data[(y * w + x) * 4 + 3] = 255
+    return data
+  }
+  it('finds the box around the opaque pixels', () => {
+    expect(opaqueBounds(picture(10, 8, [[2, 1], [6, 5], [4, 3]]), 10, 8)).toEqual({ x: 2, y: 1, w: 5, h: 5 })
+  })
+  it('says there is nothing when everything is see-through', () => {
+    expect(opaqueBounds(picture(4, 4, []), 4, 4)).toBeNull()
   })
 })

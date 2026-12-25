@@ -30,6 +30,7 @@ import type { ViewerLogo } from '@/features/viewer3d/LogoLayer'
 import type { LogoWithUrl } from '@/types/database'
 import { loadDesign, saveDesign, type DesignInput } from './designStore'
 import { isSmallPicture } from './pictureSize'
+import { fileFromDataUrl, saveImageFile, SAVE_MESSAGES } from '@/lib/saveFile'
 import { trimColumns, trimsOf } from './placement/schema'
 import { fit, offsets, type Box } from './placement/measure'
 import {
@@ -382,14 +383,12 @@ function Studio({ initialId, initial, oldPicture }: { initialId: string | null; 
   }
 
   /** A sharp picture of the shirt as designed (2048 px), saved to the phone or computer. */
-  function saveHdPicture() {
+  async function saveHdPicture() {
     const picture = captureRef.current?.(HD_SIZE)
     if (!picture) { toast.error('The shirt is not ready yet. Try again in a moment.'); return }
-    const link = document.createElement('a')
-    link.href = picture
-    link.download = `${(draft.name.trim() || 'design').replace(/[^\w-]+/g, '-')}-HD.jpg`
-    link.click()
-    toast.success('HD picture saved.')
+    const file = await fileFromDataUrl(picture, `${(draft.name.trim() || 'design').replace(/[^\w-]+/g, '-')}-HD.jpg`)
+    const result = await saveImageFile(file)
+    if (result === 'failed') toast.error(SAVE_MESSAGES.failed); else if (result !== 'cancelled') toast.success(SAVE_MESSAGES[result].replace('Picture saved.', 'HD picture saved.'))
   }
 
   async function save() {

@@ -41,3 +41,42 @@ export async function cutOutGarment(thumbnail: string): Promise<HTMLCanvasElemen
   const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
   return isUsableCutout(transparentShare(data)) ? canvas : null
 }
+
+/** The box around everything that is not see-through (alpha above 16), or null if there is nothing. */
+export function opaqueBounds(rgba: ArrayLike<number>, width: number, height: number) {
+  let [x0, y0, x1, y1] = [width, height, -1, -1]
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (rgba[(y * width + x) * 4 + 3] > 16) {
+        if (x < x0) x0 = x
+        if (x > x1) x1 = x
+        if (y < y0) y0 = y
+        if (y > y1) y1 = y
+      }
+    }
+  }
+  return x1 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 }
+}
+
+/**
+ * The saved preview cropped close around the shirt (on white), so the shirt fills the small picture the AI gets and
+ * its fabric, collar, buttons and logo keep as many pixels as possible. The whole picture if the cut-out cannot be trusted.
+ */
+export async function tightShirtPicture(thumbnail: string): Promise<HTMLCanvasElement | HTMLImageElement> {
+  const cut = await cutOutGarment(thumbnail).catch(() => null)
+  const original = await load(thumbnail)
+  if (!cut) return original
+  const box = opaqueBounds(cut.getContext('2d')!.getImageData(0, 0, cut.width, cut.height).data, cut.width, cut.height)
+  if (!box) return original
+  const pad = Math.round(Math.max(box.w, box.h) * 0.04)
+  const [x, y] = [Math.max(0, box.x - pad), Math.max(0, box.y - pad)]
+  const [w, h] = [Math.min(original.naturalWidth - x, box.w + 2 * pad), Math.min(original.naturalHeight - y, box.h + 2 * pad)]
+  const out = document.createElement('canvas')
+  out.width = w
+  out.height = h
+  const ctx = out.getContext('2d')!
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, w, h)
+  ctx.drawImage(original, x, y, w, h, 0, 0, w, h) // the real render, not the cut-out: every pixel as drawn
+  return out
+}

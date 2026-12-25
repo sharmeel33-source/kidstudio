@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/app/AuthProvider'
 import { safeFilename } from '@/lib/imageUtils'
-import { logoFormat, unsupportedLogoMessage } from './logoFormat'
+import { heicToPng, isHeic, logoFormat, unsupportedLogoMessage } from './logoFormat'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 
@@ -37,8 +37,15 @@ export default function LogoUploadModal({ open, onClose, onUploaded }: LogoUploa
   }
   function handleClose() { reset(); onClose() }
 
-  function onFileSelected(f: File | undefined) {
-    if (!f) return
+  async function onFileSelected(picked: File | undefined) {
+    if (!picked) return
+    let f = picked
+    // an iPhone HEIC file: the browser's own decoder turns it into a PNG (other browsers cannot open it)
+    if (isHeic(picked)) {
+      const converted = await heicToPng(picked)
+      if (!converted) { toast.error(unsupportedLogoMessage(picked)); return }
+      f = converted
+    }
     if (!logoFormat(f)) { toast.error(unsupportedLogoMessage(f)); return }
     setFile(f)
     setPreviewUrl(URL.createObjectURL(f))

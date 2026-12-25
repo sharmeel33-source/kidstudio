@@ -760,15 +760,23 @@ const MODEL_WHO: Record<string, string> = Object.fromEntries(
   MODEL_AGES.map(age => [`boy${age}`, `a boy of about ${age} years old with a natural, friendly expression`]),
 )
 const MODEL_STYLE = 'A professional, modern fashion studio photograph of a child model, in the style of a premium kidswear catalogue: soft even studio lighting, a clean seamless warm-white backdrop, sharp focus, a natural confident standing pose facing the camera with arms relaxed, the whole shirt clearly visible. No text, no logos other than the shirt\'s own, no watermark.'
-const MODEL_RULES = 'The shirt must be an exact copy of the shirt in the first picture: the same collar, sleeves, buttons, pocket and logo in the same places. Do not redraw, simplify or restyle it. Its cloth must be exactly the fabric in the second picture, with the same pattern, the same colours and the same pattern size, and nothing added. ' + MODEL_STYLE
-const MODEL_RULES_ONE = 'The shirt must be an exact copy of the shirt in the attached picture: the same fabric pattern and colours, the same collar, sleeves, buttons, pocket and logo in the same places. Do not redraw, simplify or restyle it. ' + MODEL_STYLE
+// What "exact" means for the shirt. The first picture is the shirt, cropped close; the second is its fabric shown repeated 2 x 2.
+const MODEL_COPY = 'Copy the shirt exactly: the same collar, sleeves, cuffs, front buttons, pocket and logo in the same places and colours. Do not redraw, simplify, restyle or recolour it. The cloth must be exactly the fabric in the second picture: the same pattern, the same colours, and the same pattern size, so the repeat looks as small or as large as in that picture and continues across the body, both sleeves, the collar and the pocket without changing the number of stripes or checks. Do not add any other print, texture or shine.'
+const MODEL_COPY_ONE = 'Copy the shirt exactly: the same fabric pattern and colours, the same collar, sleeves, cuffs, front buttons, pocket and logo in the same places. Do not redraw, simplify, restyle or recolour it.'
+const MODEL_RULES = MODEL_COPY + ' ' + MODEL_STYLE
+const MODEL_RULES_ONE = MODEL_COPY_ONE + ' ' + MODEL_STYLE
+/** The fabric's few saved words about its look ("small navy gingham check"): letters, numbers, spaces and basic punctuation only. */
+const cleanLook = (value: unknown): string => {
+  const text = typeof value === 'string' ? value.trim() : ''
+  return text.length > 0 && text.length <= 80 && /^[\p{L}\p{N} ,'’&-]+$/u.test(text) ? text : ''
+}
 const MODEL_IMAGE_TIMEOUT_MS = 40_000
 const FLUX_MODEL = '@cf/black-forest-labs/flux-2-klein-4b'
 
 const asAiError = (error: unknown): AiError =>
   error instanceof AiError ? error : new AiError((error as Error).name === 'TimeoutError' ? 'busy' : 'failed', String((error as Error).message))
 
-async function geminiModelPicture(key: string, who: string, pictures: Image[]): Promise<Image> {
+async function geminiModelPicture(key: string, who: string, pictures: Image[], look: string): Promise<Image> {
   const model = Deno.env.get('GEMINI_IMAGE_MODEL') ?? 'gemini-2.5-flash-image'
   const rules = pictures.length > 1 ? MODEL_RULES : MODEL_RULES_ONE
   const body = await post(
@@ -777,7 +785,7 @@ async function geminiModelPicture(key: string, who: string, pictures: Image[]): 
     {
       contents: [{ role: 'user', parts: [
         ...pictures.map(picture => ({ inline_data: { mime_type: picture.mime_type, data: picture.data } })),
-        { text: `Create a photograph of ${who} wearing the shirt shown in the first picture. ${rules}` },
+        { text: `Create a photograph of ${who} wearing the shirt shown in the first picture. ${look ? `The cloth looks like: ${look}. ` : ''}${rules}` },
       ] }],
       generationConfig: { responseModalities: ['TEXT', 'IMAGE'] },
     },
@@ -796,12 +804,12 @@ async function geminiModelPicture(key: string, who: string, pictures: Image[]): 
 }
 
 /** FLUX.2 [klein] 4B on Cloudflare: reference pictures go in as input_image_0, input_image_1 (each under 512 px). */
-async function fluxModelPicture(account: string, token: string, who: string, pictures: Image[]): Promise<Image> {
+async function fluxModelPicture(account: string, token: string, who: string, pictures: Image[], look: string): Promise<Image> {
   const form = new FormData()
   const rules = pictures.length > 1
-    ? 'The shirt must be an exact copy of the shirt in image 0: the same collar, sleeves, buttons, pocket and logo in the same places. Its cloth must be exactly the fabric in image 1, with the same pattern, the same colours and the same pattern size, and nothing added. ' + MODEL_STYLE
+    ? MODEL_COPY.replace('the first picture', 'image 0').replace('the second picture', 'image 1').replace('in the second picture', 'in image 1') + ' ' + MODEL_STYLE
     : MODEL_RULES_ONE
-  form.append('prompt', `Create a photograph of ${who} wearing the shirt shown in image 0. ${rules}`)
+  form.append('prompt', `Create a photograph of ${who} wearing the shirt shown in image 0. ${look ? `The cloth looks like: ${look}. ` : ''}${rules}`)
   form.append('width', '896')
   form.append('height', '1120')
   pictures.slice(0, 2).forEach((picture, i) => {
@@ -824,18 +832,18 @@ async function fluxModelPicture(account: string, token: string, who: string, pic
 }
 
 /** Gemini first, then Cloudflare; the error of the first one that said something useful if both fail. */
-async function wearShirt(who: string, pictures: Image[]): Promise<{ image: Image; by: string }> {
+async function wearShirt(who: string, pictures: Image[], look: string): Promise<{ image: Image; by: string }> {
   const errors: AiError[] = []
   const key = Deno.env.get('GEMINI_API_KEY')
   if (key) {
-    try { return { image: await geminiModelPicture(key, who, pictures), by: 'gemini' } } catch (error) {
+    try { return { image: await geminiModelPicture(key, who, pictures, look), by: 'gemini' } } catch (error) {
       const e = asAiError(error); errors.push(e); console.error(`model picture, gemini failed (${e.code}): ${forLog(e.message)}`)
     }
   }
   const account = Deno.env.get('CLOUDFLARE_ACCOUNT_ID')
   const token = Deno.env.get('CLOUDFLARE_API_TOKEN')
   if (account && token) {
-    try { return { image: await fluxModelPicture(account, token, who, pictures), by: 'flux-2-klein-4b' } } catch (error) {
+    try { return { image: await fluxModelPicture(account, token, who, pictures, look), by: 'flux-2-klein-4b' } } catch (error) {
       const e = asAiError(error); errors.push(e); console.error(`model picture, cloudflare failed (${e.code}): ${forLog(e.message)}`)
     }
   }
@@ -914,7 +922,7 @@ async function handle(request: Request): Promise<Response> {
     if (taken.data < 0) return reply({ ok: false, code: 'limit' })
     try {
       const started = Date.now()
-      const { image, by } = await wearShirt(who, shirt)
+      const { image, by } = await wearShirt(who, shirt, cleanLook(body.pattern))
       console.log(`model picture made by ${by} in ${Date.now() - started} ms`)
       return reply({ ok: true, image })
     } catch (error) {
