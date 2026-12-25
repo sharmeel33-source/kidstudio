@@ -34,6 +34,7 @@ export default function MarketingPage() {
   const [small, setSmall] = useState<{ id: string; small: boolean } | null>(null)
   const [photoAi, setPhotoAi] = useState(false)
   const [who, setWho] = useState<ModelId>('boy7')
+  const aiPicture = photo && photoAi ? photo : null
   const [made, setMade] = useState<{ url: string; key: string } | null>(null)
   useEffect(() => () => { if (photo) URL.revokeObjectURL(photo) }, [photo])
   // a preview is only true for the choices it was made with: any change hides it
@@ -64,7 +65,7 @@ export default function MarketingPage() {
 
   async function make(): Promise<File | null> {
     if (photo) {
-      const blob = await composePhoto(photo, format, brandName, photoAi)
+      const blob = await composePhoto(photo, format, brandName)
       return new File([blob], `${design?.name.replace(/[^\p{L}\p{N}]+/gu, '-') || 'photo'}-photo-${format}.jpg`, { type: 'image/jpeg' })
     }
     if (!design?.thumbnail) { toast.error('Save this design in the studio first, so it has a picture.'); return null }
@@ -146,6 +147,16 @@ export default function MarketingPage() {
     } finally {
       setBusy(false)
     }
+  }
+
+  /** Saves the AI picture exactly as the AI made it (full size, no brand name added). */
+  function downloadAiPicture(picture: string, name: string) {
+    const png = picture.startsWith('data:image/png')
+    const link = document.createElement('a')
+    link.href = picture
+    link.download = `${name.replace(/[^\p{L}\p{N}]+/gu, '-') || 'design'}-ai-model.${png ? 'png' : 'jpg'}`
+    link.click()
+    toast.success('AI picture saved.')
   }
 
   async function makeModelPicture() {
@@ -257,18 +268,28 @@ export default function MarketingPage() {
                 <div className="flex flex-col gap-2 rounded-xl border border-border p-3">
                   <span className="text-sm font-medium text-text">AI model picture</span>
                   <p className="text-sm text-text-muted">
-                    The AI draws a child wearing your design and its fabric (Google first, then Cloudflare if Google has no free allowance left). It is an AI picture, not a photo of the real shirt, and it is labelled
-                    “AI-made picture”. The shirt may differ in small details, so look closely before you use it.
+                    The AI draws a child wearing your design and its fabric (Google first, then Cloudflare if Google has no free allowance left). It is an AI picture, not a photo of the real shirt. The shirt may differ in small details, so look closely before you use it.
                   </p>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <select className="h-11 rounded-xl border border-border bg-surface px-3 text-base text-text" value={who} aria-label="Who is shown"
-                      onChange={e => setWho(e.target.value as ModelId)}>
-                      {(Object.keys(MODELS) as ModelId[]).map(id => <option key={id} value={id}>{MODELS[id].label}</option>)}
-                    </select>
+                  <div className="flex flex-wrap items-end gap-2">
+                    <label className="flex flex-col gap-1 text-sm text-text-muted">
+                      Choose age for boys
+                      <select className="h-11 rounded-xl border border-border bg-surface px-3 text-base text-text" value={who}
+                        onChange={e => setWho(e.target.value as ModelId)}>
+                        {(Object.keys(MODELS) as ModelId[]).map(id => <option key={id} value={id}>{MODELS[id].label}</option>)}
+                      </select>
+                    </label>
                     <Button type="button" variant="outline" disabled={busy || !design.thumbnail} onClick={makeModelPicture}>
                       {busy ? <Loader2 className="animate-spin" size={16} /> : <Camera size={16} />} Make AI model picture
                     </Button>
                   </div>
+                  {aiPicture && (
+                    <div className="flex flex-col gap-2">
+                      <img src={aiPicture} alt="The AI model picture" className="max-h-96 w-auto max-w-full self-start rounded-xl border border-border" />
+                      <div>
+                        <Button type="button" variant="outline" onClick={() => downloadAiPicture(aiPicture, design.name)}><Download size={16} /> Download AI picture</Button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
               {preview && (
@@ -278,7 +299,7 @@ export default function MarketingPage() {
                 </div>
               )}
               <p className="text-sm text-text-muted">
-                {photo ? (photoAi ? 'The picture is AI-made (labelled on the picture). It is not a photo of the real shirt.' : 'The picture is your own photo, cropped to fit, with your brand name added.') : 'The picture is your design’s saved preview on a plain background. It is a computer preview, not a photo of the real shirt.'}
+                {photo ? (photoAi ? 'The picture is AI-made. It is not a photo of the real shirt.' : 'The picture is your own photo, cropped to fit, with your brand name added.') : 'The picture is your design’s saved preview on a plain background. It is a computer preview, not a photo of the real shirt.'}
               </p>
             </Card>
           )}

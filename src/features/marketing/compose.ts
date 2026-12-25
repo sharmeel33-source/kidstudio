@@ -108,7 +108,7 @@ export function coverRect(srcW: number, srcH: number, width: number, height: num
 }
 
 /** The owner's own photo (for example the real sample shirt worn by a child) framed for sharing, with the brand name. */
-export async function composePhoto(photo: string, format: Format, brand: string | null, aiMade = false): Promise<Blob> {
+export async function composePhoto(photo: string, format: Format, brand: string | null): Promise<Blob> {
   const { width, height } = FORMATS[format]
   const canvas = document.createElement('canvas')
   canvas.width = width
@@ -127,15 +127,6 @@ export async function composePhoto(photo: string, format: Format, brand: string 
     ctx.textAlign = 'center'
     ctx.font = `600 ${format === 'story' ? 56 : 48}px Lora, serif`
     ctx.fillText(brand, width / 2, format === 'story' ? height * 0.9 : height * 0.93)
-  }
-  if (aiMade) {
-    // an AI-drawn picture says so on the picture itself
-    ctx.textAlign = 'left'
-    ctx.font = '500 24px "DM Sans", sans-serif'
-    ctx.fillStyle = 'rgba(255,255,255,0.92)'
-    ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 6
-    ctx.fillText('AI-made picture', 28, height - 28)
-    ctx.shadowColor = 'transparent'
   }
   return new Promise((resolve, reject) =>
     canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('Could not make the picture.'))), 'image/jpeg', 0.92))

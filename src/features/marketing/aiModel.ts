@@ -12,11 +12,9 @@ import { supabase } from '@/lib/supabase'
 import { aiImage, type AiImage } from '@/features/advisor/ai'
 import { loadImage } from '@/features/advisor/pictures'
 
-export const MODELS = {
-  boy4: { label: 'Boy, about 4' },
-  boy7: { label: 'Boy, about 7' },
-  boy10: { label: 'Boy, about 10' },
-} as const
+/** The ages offered for boys (the same list is in the function). */
+export const MODEL_AGES = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14] as const
+export const MODELS = Object.fromEntries(MODEL_AGES.map(age => [`boy${age}`, { label: `${age} years` }])) as Record<`boy${typeof MODEL_AGES[number]}`, { label: string }>
 export type ModelId = keyof typeof MODELS
 
 export const AI_MODEL_ENABLED = import.meta.env.VITE_ENABLE_AI_MODEL === 'yes'

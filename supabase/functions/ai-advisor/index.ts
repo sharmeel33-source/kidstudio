@@ -752,14 +752,13 @@ async function drawScene(scene: string): Promise<{ mime_type: 'image/jpeg'; data
 // ── AI model picture ───────────────────────────────────────────────────────────
 // The owner's design picture (and a close-up of its fabric) go in; a picture of a child wearing that shirt comes
 // out. Two services are tried in order: Google Gemini's image model, then Cloudflare Workers AI's FLUX.2 [klein] 4B
-// (free allowance 10,000 Neurons a day; about 115 Neurons a picture). The app labels the result "AI-made picture".
+// (free allowance 10,000 Neurons a day; about 115 Neurons a picture). The app tells the owner that it is an AI picture.
 // Who is shown comes from a fixed list (no free text).
-const MODEL_WHO: Record<string, string> = {
-  boy4: 'a smiling boy of about 4 years old',
-  boy7: 'a smiling boy of about 7 years old',
-  boy10: 'a smiling boy of about 10 years old',
-}
-const MODEL_STYLE = 'A natural standing pose facing the camera, arms relaxed, plain light studio background, a clean online-shop photograph. No text, no watermark.'
+const MODEL_AGES = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+const MODEL_WHO: Record<string, string> = Object.fromEntries(
+  MODEL_AGES.map(age => [`boy${age}`, `a boy of about ${age} years old with a natural, friendly expression`]),
+)
+const MODEL_STYLE = 'A professional, modern fashion studio photograph of a child model, in the style of a premium kidswear catalogue: soft even studio lighting, a clean seamless warm-white backdrop, sharp focus, a natural confident standing pose facing the camera with arms relaxed, the whole shirt clearly visible. No text, no logos other than the shirt\'s own, no watermark.'
 const MODEL_RULES = 'The shirt must be an exact copy of the shirt in the first picture: the same collar, sleeves, buttons, pocket and logo in the same places. Do not redraw, simplify or restyle it. Its cloth must be exactly the fabric in the second picture, with the same pattern, the same colours and the same pattern size, and nothing added. ' + MODEL_STYLE
 const MODEL_RULES_ONE = 'The shirt must be an exact copy of the shirt in the attached picture: the same fabric pattern and colours, the same collar, sleeves, buttons, pocket and logo in the same places. Do not redraw, simplify or restyle it. ' + MODEL_STYLE
 const MODEL_IMAGE_TIMEOUT_MS = 40_000

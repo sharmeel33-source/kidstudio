@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { MODELS, MODEL_MESSAGES, modelReplySchema } from './aiModel'
+import { MODELS, MODEL_AGES, MODEL_MESSAGES, modelReplySchema } from './aiModel'
 
 const source = readFileSync('supabase/functions/ai-advisor/index.ts', 'utf8').replace(/\r\n/g, '\n')
 const rules = /const MODEL_RULES = '([^']*)'/.exec(source)?.[1] ?? ''
@@ -11,13 +11,18 @@ describe('AI model picture contract', () => {
     expect(modelReplySchema.safeParse({ ok: true, image: { mime_type: 'image/gif', data: 'A'.repeat(200) } }).success).toBe(false)
     expect(modelReplySchema.safeParse({ ok: false, code: 'resting' }).success).toBe(true)
   })
-  it('offers only a fixed list of children, the same names as the function', () => {
-    for (const id of Object.keys(MODELS)) expect(source).toContain(`${id}: 'a smiling boy`)
+  it('offers only a fixed list of ages, the same as the function', () => {
+    const inFunction = /const MODEL_AGES = \[([^\]]*)\]/.exec(source)?.[1].split(',').map(n => Number(n.trim()))
+    expect(inFunction).toEqual([...MODEL_AGES])
+    expect(Object.keys(MODELS)).toEqual(MODEL_AGES.map(age => `boy${age}`))
+  })
+  it('asks for a professional modern studio photograph', () => {
+    expect(source).toMatch(/professional, modern fashion studio photograph/)
   })
   it('tells the model to copy the shirt exactly, with no text or watermark', () => {
     expect(rules).toMatch(/exact copy/)
     expect(rules).toMatch(/Do not redraw/)
-    expect(source).toContain('No text, no watermark')
+    expect(source).toContain('no watermark')
   })
   it('takes free text from nobody: the request body only names a fixed child and one picture', () => {
     expect(source).toContain('Object.hasOwn(MODEL_WHO, body.who)')
