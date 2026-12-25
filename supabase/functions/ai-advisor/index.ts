@@ -564,7 +564,8 @@ async function post(url: string, headers: Record<string, string>, body: object, 
   })
   if (response.ok) return await response.json()
 
-  throw await httpError(response)
+  const failure = await httpError(response)
+  throw failure
 }
 
 /** What a refusal from an AI service means for the app. */
@@ -813,7 +814,10 @@ async function fluxModelPicture(account: string, token: string, who: string, pic
     body: form,
     signal: AbortSignal.timeout(MODEL_IMAGE_TIMEOUT_MS),
   })
-  if (!response.ok) throw await httpError(response)
+  if (!response.ok) {
+    const failure = await httpError(response)
+    throw failure
+  }
   const data = (await response.json())?.result?.image
   if (typeof data !== 'string' || data.length < 2000 || !/^[A-Za-z0-9+/=]+$/.test(data)) throw new AiError('failed', 'No picture came back.')
   return { mime_type: data.startsWith('iVBOR') ? 'image/png' : 'image/jpeg', data }
