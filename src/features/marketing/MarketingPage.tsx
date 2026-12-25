@@ -13,12 +13,14 @@ import { isSmallPicture } from '@/features/designs/pictureSize'
 import { useProfile } from '@/features/settings/profile'
 import { buildCaption } from './caption'
 import { AI_BACKGROUND_ENABLED, requestBackground, SCENES, type SceneId } from './aiBackground'
-import { AI_MODEL_ENABLED, INSTAGRAM_APP, INSTAGRAM_WEB, MODELS, requestModelPicture, type ModelId } from './aiModel'
+import { AI_MODEL_ENABLED, INSTAGRAM_APP, INSTAGRAM_WEB, MODELS, modelInputs, requestModelPicture, type ModelId } from './aiModel'
+import { useFabrics } from '@/features/fabrics/useFabrics'
 import { BACKGROUNDS, composePhoto, composePicture, FORMATS, type Background, type Format } from './compose'
 
 export default function MarketingPage() {
   const { designs, loading, error, refetch } = useDesigns()
   const { brandName } = useProfile()
+  const { fabrics } = useFabrics()
   const [chosen, setChosen] = useState<string | null>(null)
   const [format, setFormat] = useState<Format>('square')
   const [edited, setEdited] = useState<Record<string, string>>({})
@@ -150,7 +152,8 @@ export default function MarketingPage() {
     if (!design?.thumbnail) { toast.error('Save this design in the studio first, so it has a picture.'); return }
     setBusy(true)
     try {
-      const result = await requestModelPicture(design.thumbnail, who)
+      const cloth = fabrics.find(f => f.id === design.fabric_id)?.imageUrl ?? null
+      const result = await requestModelPicture(await modelInputs(design.thumbnail, cloth), who)
       if (!result.ok) { toast.error(result.message); return }
       setPhoto(result.url)
       setPhotoAi(true)
@@ -254,7 +257,7 @@ export default function MarketingPage() {
                 <div className="flex flex-col gap-2 rounded-xl border border-border p-3">
                   <span className="text-sm font-medium text-text">AI model picture</span>
                   <p className="text-sm text-text-muted">
-                    The AI draws a child wearing your design. It is an AI picture, not a photo of the real shirt, and it is labelled
+                    The AI draws a child wearing your design and its fabric (Google first, then Cloudflare if Google has no free allowance left). It is an AI picture, not a photo of the real shirt, and it is labelled
                     “AI-made picture”. The shirt may differ in small details, so look closely before you use it.
                   </p>
                   <div className="flex flex-wrap items-center gap-2">

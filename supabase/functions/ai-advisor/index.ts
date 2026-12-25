@@ -564,15 +564,20 @@ async function post(url: string, headers: Record<string, string>, body: object, 
   })
   if (response.ok) return await response.json()
 
+  throw await httpError(response)
+}
+
+/** What a refusal from an AI service means for the app. */
+async function httpError(response: Response): Promise<AiError> {
   const detail = (await response.text()).slice(0, 500)
   const reason = `${response.status} ${detail}`
   // 429 = the free allowance of that service is used up; 503 = it is just busy
-  if (response.status === 429) throw new AiError('resting', reason)
-  if (response.status === 503) throw new AiError('busy', reason)
+  if (response.status === 429) return new AiError('resting', reason)
+  if (response.status === 503) return new AiError('busy', reason)
   if (response.status === 401 || response.status === 403 || /api[ _]?key/i.test(detail)) {
-    throw new AiError('not_set_up', reason)
+    return new AiError('not_set_up', reason)
   }
-  throw new AiError('failed', reason)
+  return new AiError('failed', reason)
 }
 
 const gemini = (key: string, model: string): Provider => ({
@@ -744,33 +749,39 @@ async function drawScene(scene: string): Promise<{ mime_type: 'image/jpeg'; data
   return { mime_type: 'image/jpeg', data }
 }
 
-// ── AI model picture (Gemini image model) ──────────────────────────────────────
-// The owner's design picture goes in; a picture of a child wearing that shirt comes out. The app labels it
-// "AI-made picture". Who is shown comes from a fixed list (no free text). On a key without image quota Google
-// answers 429, which the app shows as "resting" and the owner keeps using real photos.
+// ── AI model picture ───────────────────────────────────────────────────────────
+// The owner's design picture (and a close-up of its fabric) go in; a picture of a child wearing that shirt comes
+// out. Two services are tried in order: Google Gemini's image model, then Cloudflare Workers AI's FLUX.2 [klein] 4B
+// (free allowance 10,000 Neurons a day; about 115 Neurons a picture). The app labels the result "AI-made picture".
+// Who is shown comes from a fixed list (no free text).
 const MODEL_WHO: Record<string, string> = {
   boy4: 'a smiling boy of about 4 years old',
   boy7: 'a smiling boy of about 7 years old',
   boy10: 'a smiling boy of about 10 years old',
 }
-const MODEL_RULES = 'The shirt must be an exact copy of the shirt in the attached picture: the same fabric pattern and colours, the same collar, sleeves, buttons, pocket and logo in the same places. Do not redraw, simplify or restyle it. A natural standing pose facing the camera, arms relaxed, plain light studio background, a clean online-shop photograph. No text, no watermark.'
+const MODEL_STYLE = 'A natural standing pose facing the camera, arms relaxed, plain light studio background, a clean online-shop photograph. No text, no watermark.'
+const MODEL_RULES = 'The shirt must be an exact copy of the shirt in the first picture: the same collar, sleeves, buttons, pocket and logo in the same places. Do not redraw, simplify or restyle it. Its cloth must be exactly the fabric in the second picture, with the same pattern, the same colours and the same pattern size, and nothing added. ' + MODEL_STYLE
+const MODEL_RULES_ONE = 'The shirt must be an exact copy of the shirt in the attached picture: the same fabric pattern and colours, the same collar, sleeves, buttons, pocket and logo in the same places. Do not redraw, simplify or restyle it. ' + MODEL_STYLE
 const MODEL_IMAGE_TIMEOUT_MS = 40_000
+const FLUX_MODEL = '@cf/black-forest-labs/flux-2-klein-4b'
 
-async function wearShirt(who: string, shirt: Image): Promise<Image> {
-  const key = Deno.env.get('GEMINI_API_KEY')
-  if (!key) throw new AiError('not_set_up', 'GEMINI_API_KEY is not set')
+const asAiError = (error: unknown): AiError =>
+  error instanceof AiError ? error : new AiError((error as Error).name === 'TimeoutError' ? 'busy' : 'failed', String((error as Error).message))
+
+async function geminiModelPicture(key: string, who: string, pictures: Image[]): Promise<Image> {
   const model = Deno.env.get('GEMINI_IMAGE_MODEL') ?? 'gemini-2.5-flash-image'
+  const rules = pictures.length > 1 ? MODEL_RULES : MODEL_RULES_ONE
   const body = await post(
     `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
     { 'x-goog-api-key': key },
     {
       contents: [{ role: 'user', parts: [
-        { inline_data: { mime_type: shirt.mime_type, data: shirt.data } },
-        { text: `Create a photograph of ${who} wearing the shirt shown in the attached picture. ${MODEL_RULES}` },
+        ...pictures.map(picture => ({ inline_data: { mime_type: picture.mime_type, data: picture.data } })),
+        { text: `Create a photograph of ${who} wearing the shirt shown in the first picture. ${rules}` },
       ] }],
       generationConfig: { responseModalities: ['TEXT', 'IMAGE'] },
     },
-    MODEL_IMAGE_TIMEOUT_MS,
+    MODEL_IMAGE_TIMEOUT_MS - 10_000,
   )
   const parts: { inlineData?: { mimeType?: string; data?: string }; inline_data?: { mime_type?: string; data?: string } }[] =
     body?.candidates?.[0]?.content?.parts ?? []
@@ -782,6 +793,50 @@ async function wearShirt(who: string, shirt: Image): Promise<Image> {
     }
   }
   throw new AiError('failed', 'No picture came back.')
+}
+
+/** FLUX.2 [klein] 4B on Cloudflare: reference pictures go in as input_image_0, input_image_1 (each under 512 px). */
+async function fluxModelPicture(account: string, token: string, who: string, pictures: Image[]): Promise<Image> {
+  const form = new FormData()
+  const rules = pictures.length > 1
+    ? 'The shirt must be an exact copy of the shirt in image 0: the same collar, sleeves, buttons, pocket and logo in the same places. Its cloth must be exactly the fabric in image 1, with the same pattern, the same colours and the same pattern size, and nothing added. ' + MODEL_STYLE
+    : MODEL_RULES_ONE
+  form.append('prompt', `Create a photograph of ${who} wearing the shirt shown in image 0. ${rules}`)
+  form.append('width', '896')
+  form.append('height', '1120')
+  pictures.slice(0, 2).forEach((picture, i) => {
+    const bytes = Uint8Array.from(atob(picture.data), c => c.charCodeAt(0))
+    form.append(`input_image_${i}`, new Blob([bytes], { type: picture.mime_type }), `image${i}.${picture.mime_type === 'image/png' ? 'png' : 'jpg'}`)
+  })
+  const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/${FLUX_MODEL}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` }, // the boundary of the form is added by fetch
+    body: form,
+    signal: AbortSignal.timeout(MODEL_IMAGE_TIMEOUT_MS),
+  })
+  if (!response.ok) throw await httpError(response)
+  const data = (await response.json())?.result?.image
+  if (typeof data !== 'string' || data.length < 2000 || !/^[A-Za-z0-9+/=]+$/.test(data)) throw new AiError('failed', 'No picture came back.')
+  return { mime_type: data.startsWith('iVBOR') ? 'image/png' : 'image/jpeg', data }
+}
+
+/** Gemini first, then Cloudflare; the error of the first one that said something useful if both fail. */
+async function wearShirt(who: string, pictures: Image[]): Promise<{ image: Image; by: string }> {
+  const errors: AiError[] = []
+  const key = Deno.env.get('GEMINI_API_KEY')
+  if (key) {
+    try { return { image: await geminiModelPicture(key, who, pictures), by: 'gemini' } } catch (error) {
+      const e = asAiError(error); errors.push(e); console.error(`model picture, gemini failed (${e.code}): ${forLog(e.message)}`)
+    }
+  }
+  const account = Deno.env.get('CLOUDFLARE_ACCOUNT_ID')
+  const token = Deno.env.get('CLOUDFLARE_API_TOKEN')
+  if (account && token) {
+    try { return { image: await fluxModelPicture(account, token, who, pictures), by: 'flux-2-klein-4b' } } catch (error) {
+      const e = asAiError(error); errors.push(e); console.error(`model picture, cloudflare failed (${e.code}): ${forLog(e.message)}`)
+    }
+  }
+  throw errors.find(e => e.code === 'busy') ?? errors.find(e => e.code === 'resting') ?? errors[0] ?? new AiError('not_set_up', 'No image service is set up')
 }
 
 async function handle(request: Request): Promise<Response> {
@@ -845,8 +900,8 @@ async function handle(request: Request): Promise<Response> {
   if (body?.action === 'model') {
     const who = typeof body.who === 'string' && Object.hasOwn(MODEL_WHO, body.who) ? MODEL_WHO[body.who] : null
     const shirt = readImages(body.images)
-    if (!who || !shirt || shirt.length !== 1) return reply({ ok: false, code: 'failed' }, 400)
-    if (!Deno.env.get('GEMINI_API_KEY')) return reply({ ok: false, code: 'not_set_up' })
+    if (!who || !shirt || shirt.length < 1) return reply({ ok: false, code: 'failed' }, 400)
+    if (!Deno.env.get('GEMINI_API_KEY') && !(Deno.env.get('CLOUDFLARE_ACCOUNT_ID') && Deno.env.get('CLOUDFLARE_API_TOKEN'))) return reply({ ok: false, code: 'not_set_up' })
     // a picture counts as one AI request towards the same limits
     const taken = await db.rpc('ai_take_usage', { p_user: user.id, p_user_limit: userLimit ?? UNLIMITED, p_total_limit: totalLimit })
     if (taken.error) {
@@ -856,8 +911,8 @@ async function handle(request: Request): Promise<Response> {
     if (taken.data < 0) return reply({ ok: false, code: 'limit' })
     try {
       const started = Date.now()
-      const image = await wearShirt(who, shirt[0])
-      console.log(`model picture made in ${Date.now() - started} ms`)
+      const { image, by } = await wearShirt(who, shirt)
+      console.log(`model picture made by ${by} in ${Date.now() - started} ms`)
       return reply({ ok: true, image })
     } catch (error) {
       const timedOut = (error as Error).name === 'TimeoutError'

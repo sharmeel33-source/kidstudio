@@ -3,11 +3,14 @@
  * ai-advisor function. It is an AI picture, not a photo of the real shirt, so it is always labelled and the person
  * must look at it before using it. Who is shown comes from a fixed list.
  *
- * NEEDS the function redeployed with `action: 'model'` and a Gemini key whose project has image quota;
- * shown only when VITE_ENABLE_AI_MODEL=yes. Without quota Google answers 429 and the app says the AI is resting.
+ * The function tries Google Gemini's image model first, then Cloudflare's FLUX.2 [klein] (free allowance), so one
+ * running out does not stop the picture. The design picture AND a close-up of its fabric are sent, so the cloth is copied.
+ * NEEDS the function redeployed with `action: 'model'`; shown only when VITE_ENABLE_AI_MODEL=yes.
  */
 import { z } from 'zod'
 import { supabase } from '@/lib/supabase'
+import { aiImage, type AiImage } from '@/features/advisor/ai'
+import { loadImage } from '@/features/advisor/pictures'
 
 export const MODELS = {
   boy4: { label: 'Boy, about 4' },
@@ -27,21 +30,34 @@ export const modelReplySchema = z.object({
 export const MODEL_MESSAGES: Record<string, string> = {
   not_set_up: 'The AI model picture is not set up yet. Use your own photo or the design picture.',
   limit: 'The AI is resting until tomorrow. Try again then.',
-  resting: 'The AI picture allowance is used up for now (or not included in the free plan). Try again later or use your own photo.',
+  resting: 'The free AI picture allowance is used up for now (both Google and Cloudflare). Try again tomorrow or use your own photo.',
   busy: 'The AI is busy right now. Try again in a minute.',
   signed_out: 'Please sign in again to use the AI.',
   failed: 'The AI could not make the picture. Try again, or use your own photo.',
 }
 
-/** The model picture as a data URL, or the reason there is none. `design` is the saved preview (a JPEG data URL). */
-export async function requestModelPicture(design: string, who: ModelId): Promise<{ ok: true; url: string } | { ok: false; message: string }> {
+/** Both pictures are shrunk to 504 px: the Cloudflare model only takes pictures smaller than 512 px. */
+const SIDE = 504
+
+/** The saved design preview and (when there is one) the fabric's picture, as small JPEGs for the function. */
+export async function modelInputs(design: string, fabricUrl: string | null): Promise<AiImage[]> {
+  const shirt = await loadImage(design)
+  const pictures = [aiImage(shirt, shirt.naturalWidth, shirt.naturalHeight, SIDE)]
+  if (fabricUrl) {
+    try {
+      const cloth = await loadImage(fabricUrl)
+      pictures.push(aiImage(cloth, cloth.naturalWidth, cloth.naturalHeight, SIDE))
+    } catch { /* without the fabric picture the AI only has the design picture */ }
+  }
+  return pictures
+}
+
+/** The model picture as a data URL, or the reason there is none. */
+export async function requestModelPicture(pictures: AiImage[], who: ModelId): Promise<{ ok: true; url: string } | { ok: false; message: string }> {
   const fail = (code = 'failed') => ({ ok: false as const, message: MODEL_MESSAGES[code] ?? MODEL_MESSAGES.failed })
-  const match = /^data:(image\/(?:jpeg|png));base64,(.+)$/.exec(design)
-  if (!match) return fail()
+  if (!pictures.length) return fail()
   try {
-    const { data, error } = await supabase.functions.invoke('ai-advisor', {
-      body: { action: 'model', who, images: [{ mime_type: match[1], data: match[2] }] },
-    })
+    const { data, error } = await supabase.functions.invoke('ai-advisor', { body: { action: 'model', who, images: pictures } })
     if (error) return fail((error as { context?: { status?: number } }).context?.status === 404 ? 'not_set_up' : 'failed')
     const reply = modelReplySchema.parse(data)
     if (!reply.ok || !reply.image) return fail(reply.code)

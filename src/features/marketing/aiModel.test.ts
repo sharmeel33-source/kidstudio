@@ -17,11 +17,17 @@ describe('AI model picture contract', () => {
   it('tells the model to copy the shirt exactly, with no text or watermark', () => {
     expect(rules).toMatch(/exact copy/)
     expect(rules).toMatch(/Do not redraw/)
-    expect(rules).toMatch(/No text, no watermark/)
+    expect(source).toContain('No text, no watermark')
   })
   it('takes free text from nobody: the request body only names a fixed child and one picture', () => {
     expect(source).toContain('Object.hasOwn(MODEL_WHO, body.who)')
-    expect(source).toContain('shirt.length !== 1')
+    expect(source).toContain('shirt.length < 1')
+  })
+  it('tries Gemini, then Cloudflare FLUX, and asks the fabric to be copied exactly', () => {
+    expect(source).toContain("flux-2-klein-4b")
+    expect(source.indexOf('geminiModelPicture(key')).toBeLessThan(source.indexOf('fluxModelPicture(account'))
+    expect(source).toContain('exactly the fabric')
+    expect(source).toContain('input_image_')
   })
   it('has a friendly message for every code', () => {
     for (const code of ['not_set_up', 'limit', 'resting', 'busy', 'signed_out', 'failed']) expect(MODEL_MESSAGES[code]).toBeTruthy()
