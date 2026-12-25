@@ -29,6 +29,7 @@ import { HD_SIZE, type CaptureFn } from '@/features/viewer3d/ThumbnailCapture'
 import type { ViewerLogo } from '@/features/viewer3d/LogoLayer'
 import type { LogoWithUrl } from '@/types/database'
 import { loadDesign, saveDesign, type DesignInput } from './designStore'
+import { isSmallPicture } from './pictureSize'
 import { trimColumns, trimsOf } from './placement/schema'
 import { fit, offsets, type Box } from './placement/measure'
 import {
@@ -102,6 +103,8 @@ export default function StudioPage() {
   const { state } = useLocation()
   const [initial, setInitial] = useState<Draft | null>(() => (openedId ? null : newDraft(state)))
   const [failure, setFailure] = useState<string | null>(null)
+  // an older design whose saved picture is small: Save stays available so the picture can be refreshed
+  const [oldPicture, setOldPicture] = useState(false)
 
   useEffect(() => {
     if (!openedId) return
@@ -109,7 +112,7 @@ export default function StudioPage() {
     loadDesign(openedId).then(
       row => {
         if (cancelled) return
-        if (row) setInitial(toDraft(row))
+        if (row) { setInitial(toDraft(row)); isSmallPicture(row.thumbnail).then(small => { if (!cancelled) setOldPicture(small) }) }
         else setFailure('This design no longer exists.')
       },
       err => { if (!cancelled) setFailure(dbErrorMessage(err, 'Could not open this design.')) },
@@ -133,14 +136,14 @@ export default function StudioPage() {
     <div className="relative min-h-[60vh]">
       <ViewerErrorBoundary>
         <Suspense fallback={<Skeleton />}>
-          <Studio initialId={openedId} initial={initial} />
+          <Studio initialId={openedId} initial={initial} oldPicture={oldPicture} />
         </Suspense>
       </ViewerErrorBoundary>
     </div>
   )
 }
 
-function Studio({ initialId, initial }: { initialId: string | null; initial: Draft }) {
+function Studio({ initialId, initial, oldPicture }: { initialId: string | null; initial: Draft; oldPicture: boolean }) {
   const { user } = useAuth()
   const navigate = useNavigate()
   const { fabrics, loading: fabricsLoading } = useFabrics()
@@ -151,6 +154,8 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
   const [draft, setDraft] = useState(initial)
   const [saved, setSaved] = useState(() => JSON.stringify(initial))
   const [saving, setSaving] = useState(false)
+  const [refreshed, setRefreshed] = useState(false)
+  const pictureOld = oldPicture && !refreshed
   const [tab, setTab] = useState<'shirt' | 'logos' | 'advice' | 'describe'>('shirt')
   const [selectedId, setSelectedId] = useState<string | null>(initial.placements[0]?.id ?? null)
   const [picking, setPicking] = useState(false)
@@ -413,6 +418,7 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
       // keep anything edited while the save was on its way
       setDraft(current => (current === draft ? next : current))
       setSaved(JSON.stringify(next))
+      setRefreshed(true)
       toast.success('Design saved.')
       if (!designId) {
         setDesignId(row.id)
@@ -447,8 +453,8 @@ function Studio({ initialId, initial }: { initialId: string | null; initial: Dra
         <Button type="button" variant="outline" className="px-3" onClick={saveHdPicture} aria-label="Save HD picture of the shirt" title="Save HD picture">
           <Download size={16} /> <span className="hidden sm:inline">HD picture</span>
         </Button>
-        <Button type="button" onClick={save} disabled={saving || fabricsLoading || previewing || (!dirty && designId !== null)}>
-          <Save size={16} /> {saving ? 'Saving…' : previewing ? 'Previewing' : dirty || !designId ? 'Save' : 'Saved'}
+        <Button type="button" onClick={save} disabled={saving || fabricsLoading || previewing || (!dirty && designId !== null && !pictureOld)}>
+          <Save size={16} /> {saving ? 'Saving…' : previewing ? 'Previewing' : dirty || !designId ? 'Save' : pictureOld ? 'Update picture' : 'Saved'}
         </Button>
       </div>
 

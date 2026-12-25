@@ -7,7 +7,9 @@ import PageHeader from '@/components/PageHeader'
 import EmptyState from '@/components/EmptyState'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { Link } from 'react-router-dom'
 import { useDesigns } from '@/features/designs/designStore'
+import { isSmallPicture } from '@/features/designs/pictureSize'
 import { useProfile } from '@/features/settings/profile'
 import { buildCaption } from './caption'
 import { AI_BACKGROUND_ENABLED, requestBackground, SCENES, type SceneId } from './aiBackground'
@@ -27,6 +29,7 @@ export default function MarketingPage() {
   const [photo, setPhoto] = useState<string | null>(null)
   const photoInput = useRef<HTMLInputElement>(null)
   // true when the picture is AI-drawn (the AI model option), so it is labelled
+  const [small, setSmall] = useState<{ id: string; small: boolean } | null>(null)
   const [photoAi, setPhotoAi] = useState(false)
   const [who, setWho] = useState<ModelId>('boy7')
   const [made, setMade] = useState<{ url: string; key: string } | null>(null)
@@ -38,6 +41,13 @@ export default function MarketingPage() {
   useEffect(() => () => { if (madeUrl.current) URL.revokeObjectURL(madeUrl.current) }, [])
 
   const design = designs.find(d => d.id === chosen) ?? null
+  useEffect(() => {
+    if (!design) return
+    let cancelled = false
+    isSmallPicture(design.thumbnail).then(isSmall => { if (!cancelled) setSmall({ id: design.id, small: isSmall }) })
+    return () => { cancelled = true }
+  }, [design])
+  const smallPicture = design && small?.id === design.id && small.small && !!design.thumbnail
   const caption = useMemo(() => (design ? buildCaption(design, brandName) : null), [design, brandName])
   const text = design ? edited[design.id] ?? caption?.text ?? '' : ''
 
@@ -223,6 +233,13 @@ export default function MarketingPage() {
                 <textarea className="min-h-36 rounded-xl border border-border bg-surface p-3 text-base text-text"
                   value={text} maxLength={2200} onChange={e => setEdited(prev => ({ ...prev, [design.id]: e.target.value }))} />
               </label>
+              {smallPicture && !photo && (
+                <p className="rounded-xl bg-accent-soft p-3 text-sm text-text">
+                  This design’s saved picture is small, so the shared picture looks soft.{' '}
+                  <Link to={`/designs/${design.id}`} className="font-medium text-accent underline">Open it in the studio</Link> and tap
+                  “Update picture” once to make it sharp.
+                </p>
+              )}
               {!design.thumbnail && !photo && <p className="text-sm text-danger">This design has no picture yet. Open it in the studio and save it.</p>}
               <div className="flex flex-wrap gap-2">
                 <Button type="button" variant="outline" disabled={busy || (!design.thumbnail && !photo)} onClick={showPreview}><Eye size={16} /> Preview</Button>
