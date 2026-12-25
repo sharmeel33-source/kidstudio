@@ -744,6 +744,64 @@ async function drawScene(scene: string): Promise<{ mime_type: 'image/jpeg'; data
   return { mime_type: 'image/jpeg', data }
 }
 
+// ── Instagram posting (owner only) ──────────────────────────────────────────────
+// Uses "Instagram API with Instagram Login" (graph.instagram.com). The owner's long-lived access token
+// lives ONLY in the function secret IG_ACCESS_TOKEN (optional: IG_USER_ID, IG_API_VERSION). Meta fetches
+// the picture from a public address, so it is parked for a moment in a public bucket and deleted after.
+const IG_BUCKET = 'marketing-posts'
+const IG_MAX_BYTES = 4 * 1024 * 1024
+
+class IgError extends Error {}
+
+async function igGraph(path: string, init: { method?: string; body?: unknown } = {}) {
+  const version = Deno.env.get('IG_API_VERSION') ?? 'v27.0'
+  const response = await fetch(`https://graph.instagram.com/${version}/${path}`, {
+    method: init.method ?? 'GET',
+    headers: { Authorization: `Bearer ${Deno.env.get('IG_ACCESS_TOKEN')}`, 'Content-Type': 'application/json' },
+    body: init.body ? JSON.stringify(init.body) : undefined,
+    signal: AbortSignal.timeout(20_000),
+  })
+  const json = await response.json().catch(() => null)
+  if (!response.ok) throw new IgError(String(json?.error?.message ?? `Instagram answered ${response.status}`).slice(0, 300))
+  return json
+}
+
+async function igStatus() {
+  const me = await igGraph('me?fields=username,account_type')
+  return { username: String(me?.username ?? ''), accountType: String(me?.account_type ?? '') }
+}
+
+/** Posts one JPEG with a caption; returns the new post's id. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the client's generic types differ between the app's and Deno's copy of supabase-js
+async function igPost(db: any, base64: string, caption: string): Promise<string> {
+  let bytes: Uint8Array
+  try { bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0)) } catch { throw new IgError('The picture was not readable.') }
+  if (bytes.length < 1000 || bytes.length > IG_MAX_BYTES || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
+    throw new IgError('The picture must be a JPEG under 4 MB.')
+  }
+  const made = await db.storage.createBucket(IG_BUCKET, { public: true, fileSizeLimit: IG_MAX_BYTES, allowedMimeTypes: ['image/jpeg'] })
+  if (made.error && !/already exists|duplicate/i.test(made.error.message)) throw new IgError('Could not prepare the picture for Instagram.')
+  const path = `${crypto.randomUUID()}.jpg`
+  const up = await db.storage.from(IG_BUCKET).upload(path, bytes, { contentType: 'image/jpeg' })
+  if (up.error) throw new IgError('Could not prepare the picture for Instagram.')
+  try {
+    const account = Deno.env.get('IG_USER_ID') || 'me'
+    const imageUrl = db.storage.from(IG_BUCKET).getPublicUrl(path).data.publicUrl
+    const container = await igGraph(`${account}/media`, { method: 'POST', body: { image_url: imageUrl, caption } })
+    for (let i = 0; i < 10; i++) {
+      const state = await igGraph(`${container.id}?fields=status_code`)
+      if (state?.status_code === 'FINISHED') break
+      if (state?.status_code === 'ERROR' || state?.status_code === 'EXPIRED') throw new IgError('Instagram could not use the picture.')
+      if (i === 9) throw new IgError('Instagram is taking too long. Check Instagram before trying again.')
+      await new Promise(done => setTimeout(done, 2000))
+    }
+    const published = await igGraph(`${account}/media_publish`, { method: 'POST', body: { creation_id: container.id } })
+    return String(published?.id ?? '')
+  } finally {
+    await db.storage.from(IG_BUCKET).remove([path]).catch(() => {})
+  }
+}
+
 async function handle(request: Request): Promise<Response> {
   const deadline = Date.now() + REQUEST_BUDGET_MS
   const testingBackup = Deno.env.get('AI_BACKUP_ONLY') === 'yes'
@@ -800,6 +858,23 @@ async function handle(request: Request): Promise<Response> {
       console.error(`background failed: ${timedOut ? 'timed out' : forLog((error as Error).message)}`)
       await db.rpc('ai_refund_usage', { p_user: user.id })
       return reply({ ok: false, code })
+    }
+  }
+  if (body?.action === 'ig_status' || body?.action === 'ig_post') {
+    // posting to the business's Instagram is for the owner only (anyone can sign up, so this is checked here)
+    if (!isOwner) return reply({ ok: false, code: 'owner_only' }, 403)
+    if (!Deno.env.get('IG_ACCESS_TOKEN')) return reply(body.action === 'ig_status' ? { ok: true, connected: false } : { ok: false, code: 'not_set_up' })
+    try {
+      if (body.action === 'ig_status') return reply({ ok: true, connected: true, ...(await igStatus()) })
+      const caption = typeof body.caption === 'string' ? body.caption.trim() : ''
+      if (body.confirm !== true || typeof body.image !== 'string' || caption.length > 2200) return reply({ ok: false, code: 'failed' }, 400)
+      const id = await igPost(db, body.image, caption)
+      console.log('instagram post published')
+      return reply({ ok: true, id })
+    } catch (error) {
+      const message = error instanceof IgError ? error.message : 'Instagram did not answer.'
+      console.error(`instagram failed: ${forLog((error as Error).message)}`)
+      return reply({ ok: false, code: 'ig_failed', message })
     }
   }
   const kind = Object.hasOwn(KINDS, body?.kind) ? KINDS[body.kind] : null

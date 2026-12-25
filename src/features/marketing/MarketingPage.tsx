@@ -1,6 +1,6 @@
 /** Marketing: a picture and a caption for each design, ready to share. Nothing is posted by the app. */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Camera, Copy, Download, Loader2, Share2, Megaphone, X } from 'lucide-react'
+import { Camera, Copy, Download, Send, Loader2, Share2, Megaphone, X } from 'lucide-react'
 import { toast } from 'sonner'
 import LoadError from '@/components/LoadError'
 import PageHeader from '@/components/PageHeader'
@@ -11,6 +11,7 @@ import { useDesigns } from '@/features/designs/designStore'
 import { useProfile } from '@/features/settings/profile'
 import { buildCaption } from './caption'
 import { AI_BACKGROUND_ENABLED, requestBackground, SCENES, type SceneId } from './aiBackground'
+import { INSTAGRAM_ENABLED, instagramStatus, postToInstagram, type InstagramStatus } from './instagram'
 import { BACKGROUNDS, composePhoto, composePicture, FORMATS, type Background, type Format } from './compose'
 
 export default function MarketingPage() {
@@ -25,6 +26,9 @@ export default function MarketingPage() {
   // the owner's own photo (for example the real sample shirt worn by a child); it stays on this device
   const [photo, setPhoto] = useState<string | null>(null)
   const photoInput = useRef<HTMLInputElement>(null)
+  const [ig, setIg] = useState<InstagramStatus | null>(null)
+  const [igChecking, setIgChecking] = useState(false)
+  const [igAsk, setIgAsk] = useState(false)
   useEffect(() => () => { if (photo) URL.revokeObjectURL(photo) }, [photo])
 
   const design = designs.find(d => d.id === chosen) ?? null
@@ -76,6 +80,30 @@ export default function MarketingPage() {
       if (!save) toast.message('This device cannot share pictures directly, so the picture was saved. Copy the caption and post it yourself.')
     } catch (e) {
       if ((e as Error).name !== 'AbortError') toast.error('Could not make the picture. Please try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function checkInstagram() {
+    setIgChecking(true)
+    const result = await instagramStatus()
+    setIgChecking(false)
+    if (result.ok) setIg(result.status)
+    else { setIg(null); toast.error(result.message) }
+  }
+
+  async function postNow() {
+    setBusy(true)
+    setIgAsk(false)
+    try {
+      const file = await make()
+      if (!file) return
+      const result = await postToInstagram(file, text)
+      if (result.ok) toast.success('Posted to Instagram.')
+      else toast.error(result.message)
+    } catch {
+      toast.error('Could not make the picture. Nothing was posted.')
     } finally {
       setBusy(false)
     }
@@ -163,6 +191,43 @@ export default function MarketingPage() {
                 <Button type="button" variant="outline" disabled={busy || (!design.thumbnail && !photo)} onClick={() => share(true)}><Download size={16} /> Save picture</Button>
                 <Button type="button" variant="outline" onClick={copy}><Copy size={16} /> Copy caption</Button>
               </div>
+              {INSTAGRAM_ENABLED && (
+                <div className="flex flex-col gap-2 rounded-xl border border-border p-3">
+                  <span className="text-sm font-medium text-text">Instagram</span>
+                  {!ig?.connected ? (
+                    <>
+                      <p className="text-sm text-text-muted">
+                        Connect your business Instagram once (owner only; the steps are in supabase/INSTAGRAM-SETUP.md), then post straight from here.
+                      </p>
+                      <div>
+                        <Button type="button" variant="outline" disabled={igChecking} onClick={checkInstagram}>
+                          {igChecking ? <Loader2 className="animate-spin" size={16} /> : <Send size={16} />} Connect / check Instagram
+                        </Button>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-sm text-text">Connected as <strong>@{ig.username}</strong></p>
+                      {format !== 'square' && <p className="text-sm text-text-muted">Instagram posting uses the Square picture. Choose “Square post” above.</p>}
+                      {!igAsk ? (
+                        <div>
+                          <Button type="button" disabled={busy || format !== 'square' || (!design.thumbnail && !photo)} onClick={() => setIgAsk(true)}>
+                            <Send size={16} /> Post to Instagram
+                          </Button>
+                        </div>
+                      ) : (
+                        <div role="alertdialog" aria-label="Confirm the Instagram post" className="flex flex-col gap-2 rounded-xl bg-accent-soft p-3">
+                          <p className="text-sm text-text">Post this picture and caption to <strong>@{ig.username}</strong> now? It will be public.</p>
+                          <div className="flex flex-wrap gap-2">
+                            <Button type="button" disabled={busy} onClick={postNow}>Yes, post now</Button>
+                            <Button type="button" variant="outline" onClick={() => setIgAsk(false)}>Cancel</Button>
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
               <p className="text-sm text-text-muted">
                 {photo ? 'The picture is your own photo, cropped to fit, with your brand name added.' : 'The picture is your design’s saved preview on a plain background. It is a computer preview, not a photo of the real shirt.'}
               </p>

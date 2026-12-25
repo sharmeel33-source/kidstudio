@@ -133,7 +133,6 @@ export default function DashboardPage() {
         <ul className="rounded-[14px] border divide-y overflow-hidden" style={{ borderColor: 'var(--color-border)', backgroundColor: 'var(--color-surface)' }}>
           {[
             { to: '/standards', label: 'Placement standards' },
-            { to: '/marketing', label: 'Marketing pictures' },
             { to: '/settings', label: 'Settings' },
             { to: '/about', label: 'About & credits' },
           ].map(link => (

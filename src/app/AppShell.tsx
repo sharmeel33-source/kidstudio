@@ -123,7 +123,7 @@ function BottomNav() {
           end={path === '/'}
           className={({ isActive }) =>
             cn(
-              'flex flex-col items-center justify-center gap-1 min-h-[44px] px-2 py-1 rounded-xl transition-colors duration-150 flex-1',
+              'flex flex-col items-center justify-center gap-1 min-h-[44px] px-0.5 py-1 rounded-xl transition-colors duration-150 flex-1',
               isActive ? 'text-[var(--color-accent)]' : 'text-[var(--color-text-muted)]',
             )
           }
