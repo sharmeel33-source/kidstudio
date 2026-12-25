@@ -6,7 +6,7 @@ import { isMissingColumn, type SavedColourway } from '@/features/techpack/colour
 import { designRowSchema, type DesignRow } from './placement/schema'
 
 // colourways are saved from the Tech Pack page only, so a missing database column never blocks saving a design
-export type DesignInput = Omit<DesignRow, 'id' | 'updated_at' | 'colourways'>
+export type DesignInput = Omit<DesignRow, 'id' | 'updated_at' | 'colourways' | 'button_count'> & { button_count?: number | null }
 
 export async function loadDesign(id: string): Promise<DesignRow | null> {
   const { data, error } = await supabase.from('designs').select('*').eq('id', id).maybeSingle()

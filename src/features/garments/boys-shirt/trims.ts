@@ -45,7 +45,11 @@ export interface Trims {
   buttonThread: string | null
   /** null = the fabric's main colour, a little darker */
   topstitch: string | null
+  /** buttons on the whole shirt, as agreed with the factory; typed by the owner, NEVER counted from the 3D model. null = to be confirmed */
+  buttonCount: number | null
 }
+
+export const BUTTON_COUNT_LIMITS = { min: 1, max: 40 }
 
 export const DEFAULT_TRIMS: Trims = {
   pockets: 0,
@@ -56,6 +60,7 @@ export const DEFAULT_TRIMS: Trims = {
   buttonFinish: 'matte',
   buttonThread: null,
   topstitch: null,
+  buttonCount: null,
 }
 
 export type Side = 'left' | 'right'
@@ -112,7 +117,7 @@ export interface TrimItem {
 export function trimList(trims: Trims): TrimItem[] {
   const colour = trims.buttonColour ?? 'original preview colour'
   const items: TrimItem[] = [
-    { item: 'Buttons', detail: `${FINISH_LABELS[trims.buttonFinish]}, ${colour}`, quantity: null },
+    { item: 'Buttons', detail: `${FINISH_LABELS[trims.buttonFinish]}, ${colour}`, quantity: trims.buttonCount },
     { item: 'Button thread', detail: trims.buttonThread ?? 'to suit the buttons', quantity: null },
   ]
   if (trims.pockets) {

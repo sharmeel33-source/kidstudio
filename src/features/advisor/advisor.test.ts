@@ -227,8 +227,9 @@ describe('button and pocket checks', () => {
   const trims = (changes: Partial<Trims>): Trims => ({ ...DEFAULT_TRIMS, buttonColour: '#1f2a44', ...changes })
   const ids = (checks: ReturnType<typeof trimChecks>) => Object.fromEntries(checks.map(c => [c.id, c.level]))
 
-  it('always asks to confirm the button count, never counting it', () => {
+  it('asks to confirm the button count until the owner types one, never counting it', () => {
     expect(ids(trimChecks(trims({}), plain, white))['button-count']).toBe('warn')
+    expect(ids(trimChecks(trims({ buttonCount: 11 }), plain, white))['button-count']).toBeUndefined()
   })
 
   it('asks for a button colour, mentioning flap buttons', () => {

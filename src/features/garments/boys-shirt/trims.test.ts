@@ -35,3 +35,10 @@ describe('buttons and pockets', () => {
     expect(edgeLightFor('#eee0c0')).toBe(0)
   })
 })
+
+describe('button count', () => {
+  it('is to be confirmed until the owner types it, then it is the Buttons quantity', () => {
+    expect(trimList(DEFAULT_TRIMS).find(i => i.item === 'Buttons')!.quantity).toBeNull()
+    expect(trimList({ ...DEFAULT_TRIMS, buttonCount: 11 }).find(i => i.item === 'Buttons')!.quantity).toBe(11)
+  })
+})

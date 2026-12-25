@@ -154,6 +154,7 @@ function Studio({ initialId, initial, oldPicture }: { initialId: string | null; 
   const [designId, setDesignId] = useState(initialId)
   const [draft, setDraft] = useState(initial)
   const [saved, setSaved] = useState(() => JSON.stringify(initial))
+  const countOnFile = useRef(initial.trims.buttonCount !== null)
   const [saving, setSaving] = useState(false)
   const [refreshed, setRefreshed] = useState(false)
   const pictureOld = oldPicture && !refreshed
@@ -407,13 +408,14 @@ function Studio({ initialId, initial, oldPicture }: { initialId: string | null; 
         sleeve: next.shirt.sleeve,
         collar: next.shirt.collar,
         placements: next.placements,
-        ...trimColumns(next.trims),
+        ...trimColumns(next.trims, countOnFile.current),
         description: next.description.trim() || null,
         description_tone: next.description.trim() ? next.descriptionTone : null,
         size_chart_version_id: next.sizeChartVersionId,
         thumbnail: captureRef.current?.() ?? null,
       }
       const row = await saveDesign(user.id, designId, input)
+      countOnFile.current = row.button_count !== null && row.button_count !== undefined
       // keep anything edited while the save was on its way
       setDraft(current => (current === draft ? next : current))
       setSaved(JSON.stringify(next))

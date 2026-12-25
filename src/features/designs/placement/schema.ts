@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { readColourways } from '@/features/techpack/colourways'
 import { AREAS, POSITIONS } from '@/features/garments/boys-shirt/placement'
 import { DEFAULT_PATCH, PATCH_SHAPES } from '@/features/logos/effects/patch'
-import { FINISHES, POCKET_STYLES, type Trims } from '@/features/garments/boys-shirt/trims'
+import { BUTTON_COUNT_LIMITS, FINISHES, POCKET_STYLES, type Trims } from '@/features/garments/boys-shirt/trims'
 import { EXAMPLE_POCKET, POCKET_LIMITS } from '@/features/garments/boys-shirt/pocket'
 
 export const METHODS = ['embroidery', 'screen_print', 'heat_transfer', 'woven_patch'] as const
@@ -72,6 +72,8 @@ export const designRowSchema = z.object({
   pocket_style: z.enum(POCKET_STYLES).default('plain'),
   flap_button: z.boolean().default(false),
   topstitch_colour: hex.nullable().default(null),
+  // typed by the owner (column added by supabase/stage3-button-count.sql; absent = to be confirmed)
+  button_count: z.number().int().min(BUTTON_COUNT_LIMITS.min).max(BUTTON_COUNT_LIMITS.max).nullable().default(null),
   // preview settings only — not a factory spec
   pocket_width_mm: z.number().int().min(POCKET_LIMITS.width.min).max(POCKET_LIMITS.width.max)
     .default(EXAMPLE_POCKET.width),
@@ -100,9 +102,14 @@ export const trimsOf = (row: DesignRow): Trims => ({
   buttonFinish: row.button_finish,
   buttonThread: row.button_thread_colour,
   topstitch: row.topstitch_colour,
+  buttonCount: row.button_count,
 })
 
-export const trimColumns = (trims: Trims) => ({
+/**
+ * `countOnFile`: the design already has a button count saved. The count is sent only when there is one to save
+ * or one to clear, so saving still works on a database that does not have the column yet.
+ */
+export const trimColumns = (trims: Trims, countOnFile = false) => ({
   pocket_count: trims.pockets,
   pocket_style: trims.pocketStyle,
   flap_button: trims.flapButton,
@@ -113,4 +120,5 @@ export const trimColumns = (trims: Trims) => ({
   button_finish: trims.buttonFinish,
   button_thread_colour: trims.buttonThread,
   topstitch_colour: trims.topstitch,
+  ...((trims.buttonCount !== null || countOnFile) && { button_count: trims.buttonCount }),
 })

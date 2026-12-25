@@ -1,11 +1,12 @@
 /** Pockets and buttons of the shirt being designed. */
+import { useState } from 'react'
 import { Sparkles, ZoomIn } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { colourNames, toHex } from '@/features/advisor/colour'
 import { useFabricColours } from '@/features/advisor/pictures'
 import {
-  BUTTON_SWATCHES, FINISH_LABELS, FINISHES, MODEL_BUTTON_HEX, POCKET_COUNT_LABELS, POCKET_COUNTS,
+  BUTTON_COUNT_LIMITS, BUTTON_SWATCHES, FINISH_LABELS, FINISHES, MODEL_BUTTON_HEX, POCKET_COUNT_LABELS, POCKET_COUNTS,
   POCKET_STYLE_LABELS, POCKET_STYLES, type Trims,
 } from '@/features/garments/boys-shirt/trims'
 import {
@@ -117,6 +118,7 @@ export default function TrimControls({ trims, onTrims, fabric, onLook, onSuggest
         swatches={BUTTON_SWATCHES}
         onChange={buttonThread => set({ buttonThread })}
       />
+      <ButtonCount value={trims.buttonCount} onChange={buttonCount => set({ buttonCount })} />
       <Button variant="outline" type="button" onClick={() => onLook('buttons')}>
         <ZoomIn size={16} /> Look at the buttons
       </Button>
@@ -124,6 +126,37 @@ export default function TrimControls({ trims, onTrims, fabric, onLook, onSuggest
         Screen colours and finishes, not supplier codes. Match them against real samples.
       </p>
     </>
+  )
+}
+
+/** The number of buttons on the whole shirt, typed from what the factory agreed. Empty = to be confirmed. */
+function ButtonCount({ value, onChange }: { value: number | null; onChange: (value: number | null) => void }) {
+  const [text, setText] = useState(value === null ? '' : String(value))
+  const { min, max } = BUTTON_COUNT_LIMITS
+  function type(next: string) {
+    const digits = next.replace(/\D/g, '').slice(0, 2)
+    setText(digits)
+    const n = Number(digits)
+    onChange(digits !== '' && n >= min && n <= max ? n : null)
+  }
+  const outside = text !== '' && (Number(text) < min || Number(text) > max)
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor="button-count" className="text-sm font-medium text-text">Buttons on the whole shirt</label>
+      <input
+        id="button-count"
+        inputMode="numeric"
+        value={text}
+        onChange={e => type(e.target.value)}
+        placeholder="To be confirmed"
+        className="h-11 w-40 rounded-xl border border-border bg-surface px-3 text-base text-text"
+      />
+      <p className={outside ? 'text-xs text-danger' : 'text-xs text-text-muted'}>
+        {outside
+          ? `Type a number from ${min} to ${max}, or leave it empty.`
+          : 'Front, collar and cuffs together, as agreed with your factory. Empty prints "to be confirmed" in the tech pack.'}
+      </p>
+    </div>
   )
 }
 

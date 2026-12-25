@@ -278,10 +278,12 @@ export function trimChecks(
     })
   }
 
-  checks.push({
-    id: 'button-count', level: 'warn', title: 'Button count to be confirmed',
-    detail: 'Agree the number of buttons with your factory. The app never counts them from the 3D model.',
-  })
+  if (trims.buttonCount === null) {
+    checks.push({
+      id: 'button-count', level: 'warn', title: 'Button count to be confirmed',
+      detail: 'Agree the number of buttons with your factory and type it in the Buttons section. The app never counts them from the 3D model.',
+    })
+  }
 
   if (trims.pockets) {
     if (fabric && !fabric.is_plain) {
