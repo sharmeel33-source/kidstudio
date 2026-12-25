@@ -1,6 +1,6 @@
 /** Marketing: a picture and a caption for each design, ready to share. Nothing is posted by the app. */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Camera, Copy, Download, Send, Loader2, Share2, Megaphone, X } from 'lucide-react'
+import { Camera, Copy, Download, Eye, Loader2, Send, Share2, Megaphone, X } from 'lucide-react'
 import { toast } from 'sonner'
 import LoadError from '@/components/LoadError'
 import PageHeader from '@/components/PageHeader'
@@ -11,7 +11,7 @@ import { useDesigns } from '@/features/designs/designStore'
 import { useProfile } from '@/features/settings/profile'
 import { buildCaption } from './caption'
 import { AI_BACKGROUND_ENABLED, requestBackground, SCENES, type SceneId } from './aiBackground'
-import { INSTAGRAM_ENABLED, instagramStatus, postToInstagram, type InstagramStatus } from './instagram'
+import { AI_MODEL_ENABLED, INSTAGRAM_APP, INSTAGRAM_WEB, MODELS, requestModelPicture, type ModelId } from './aiModel'
 import { BACKGROUNDS, composePhoto, composePicture, FORMATS, type Background, type Format } from './compose'
 
 export default function MarketingPage() {
@@ -26,10 +26,16 @@ export default function MarketingPage() {
   // the owner's own photo (for example the real sample shirt worn by a child); it stays on this device
   const [photo, setPhoto] = useState<string | null>(null)
   const photoInput = useRef<HTMLInputElement>(null)
-  const [ig, setIg] = useState<InstagramStatus | null>(null)
-  const [igChecking, setIgChecking] = useState(false)
-  const [igAsk, setIgAsk] = useState(false)
+  // true when the picture is AI-drawn (the AI model option), so it is labelled
+  const [photoAi, setPhotoAi] = useState(false)
+  const [who, setWho] = useState<ModelId>('boy7')
+  const [made, setMade] = useState<{ url: string; key: string } | null>(null)
   useEffect(() => () => { if (photo) URL.revokeObjectURL(photo) }, [photo])
+  // a preview is only true for the choices it was made with: any change hides it
+  const choiceKey = [chosen, format, background, scene, photo, photoAi, brandName].join('|')
+  const preview = made?.key === choiceKey ? made.url : null
+  const madeUrl = useRef<string | null>(null)
+  useEffect(() => () => { if (madeUrl.current) URL.revokeObjectURL(madeUrl.current) }, [])
 
   const design = designs.find(d => d.id === chosen) ?? null
   const caption = useMemo(() => (design ? buildCaption(design, brandName) : null), [design, brandName])
@@ -46,7 +52,7 @@ export default function MarketingPage() {
 
   async function make(): Promise<File | null> {
     if (photo) {
-      const blob = await composePhoto(photo, format, brandName)
+      const blob = await composePhoto(photo, format, brandName, photoAi)
       return new File([blob], `${design?.name.replace(/[^\p{L}\p{N}]+/gu, '-') || 'photo'}-photo-${format}.jpg`, { type: 'image/jpeg' })
     }
     if (!design?.thumbnail) { toast.error('Save this design in the studio first, so it has a picture.'); return null }
@@ -85,25 +91,59 @@ export default function MarketingPage() {
     }
   }
 
-  async function checkInstagram() {
-    setIgChecking(true)
-    const result = await instagramStatus()
-    setIgChecking(false)
-    if (result.ok) setIg(result.status)
-    else { setIg(null); toast.error(result.message) }
+  async function showPreview() {
+    setBusy(true)
+    try {
+      const file = await make()
+      if (file) {
+        if (madeUrl.current) URL.revokeObjectURL(madeUrl.current)
+        madeUrl.current = URL.createObjectURL(file)
+        setMade({ url: madeUrl.current, key: choiceKey })
+      }
+    } catch {
+      toast.error('Could not make the preview. Please try again.')
+    } finally {
+      setBusy(false)
+    }
   }
 
-  async function postNow() {
+  /** Opens the phone's share list so the person picks Instagram; the caption is copied to paste there. */
+  async function shareToInstagram() {
     setBusy(true)
-    setIgAsk(false)
     try {
       const file = await make()
       if (!file) return
-      const result = await postToInstagram(file, text)
-      if (result.ok) toast.success('Posted to Instagram.')
-      else toast.error(result.message)
-    } catch {
-      toast.error('Could not make the picture. Nothing was posted.')
+      await navigator.clipboard.writeText(text).catch(() => {})
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file] })
+        toast.success('Caption copied. Choose Instagram in the list, then paste the caption.')
+        return
+      }
+      // no share list for pictures here: save the picture, then open Instagram
+      const url = URL.createObjectURL(file)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = file.name
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+      toast.message('Picture saved and caption copied. Opening Instagram: add the saved picture and paste the caption.')
+      const phone = /Android|iPhone|iPad/i.test(navigator.userAgent)
+      setTimeout(() => { if (phone) window.location.href = INSTAGRAM_APP; else window.open(INSTAGRAM_WEB, '_blank', 'noopener') }, 1500)
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') toast.error('Could not make the picture. Please try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function makeModelPicture() {
+    if (!design?.thumbnail) { toast.error('Save this design in the studio first, so it has a picture.'); return }
+    setBusy(true)
+    try {
+      const result = await requestModelPicture(design.thumbnail, who)
+      if (!result.ok) { toast.error(result.message); return }
+      setPhoto(result.url)
+      setPhotoAi(true)
     } finally {
       setBusy(false)
     }
@@ -160,11 +200,11 @@ export default function MarketingPage() {
                   onChange={e => {
                     const file = e.target.files?.[0]
                     e.target.value = ''
-                    if (file) setPhoto(URL.createObjectURL(file))
+                    if (file) { setPhoto(URL.createObjectURL(file)); setPhotoAi(false) }
                   }} />
                 <div className="flex flex-wrap items-center gap-2">
                   <Button type="button" variant="outline" onClick={() => photoInput.current?.click()}><Camera size={16} /> {photo ? 'Choose another photo' : 'Use my own photo'}</Button>
-                  {photo && <Button type="button" variant="ghost" onClick={() => setPhoto(null)}><X size={16} /> Use the design picture instead</Button>}
+                  {photo && <Button type="button" variant="ghost" onClick={() => { setPhoto(null); setPhotoAi(false) }}><X size={16} /> Use the design picture instead</Button>}
                 </div>
                 {photo && <img src={photo} alt="Your chosen photo" className="max-h-48 w-auto self-start rounded-xl border border-border" />}
               </div>
@@ -185,51 +225,40 @@ export default function MarketingPage() {
               </label>
               {!design.thumbnail && !photo && <p className="text-sm text-danger">This design has no picture yet. Open it in the studio and save it.</p>}
               <div className="flex flex-wrap gap-2">
-                <Button type="button" disabled={busy || (!design.thumbnail && !photo)} onClick={() => share(false)}>
+                <Button type="button" variant="outline" disabled={busy || (!design.thumbnail && !photo)} onClick={showPreview}><Eye size={16} /> Preview</Button>
+                <Button type="button" disabled={busy || (!design.thumbnail && !photo)} onClick={shareToInstagram}><Send size={16} /> Share to Instagram</Button>
+                <Button type="button" variant="outline" disabled={busy || (!design.thumbnail && !photo)} onClick={() => share(false)}>
                   {busy ? <Loader2 className="animate-spin" size={16} /> : <Share2 size={16} />} Share
                 </Button>
                 <Button type="button" variant="outline" disabled={busy || (!design.thumbnail && !photo)} onClick={() => share(true)}><Download size={16} /> Save picture</Button>
                 <Button type="button" variant="outline" onClick={copy}><Copy size={16} /> Copy caption</Button>
               </div>
-              {INSTAGRAM_ENABLED && (
+              {AI_MODEL_ENABLED && (
                 <div className="flex flex-col gap-2 rounded-xl border border-border p-3">
-                  <span className="text-sm font-medium text-text">Instagram</span>
-                  {!ig?.connected ? (
-                    <>
-                      <p className="text-sm text-text-muted">
-                        Connect your business Instagram once (owner only; the steps are in supabase/INSTAGRAM-SETUP.md), then post straight from here.
-                      </p>
-                      <div>
-                        <Button type="button" variant="outline" disabled={igChecking} onClick={checkInstagram}>
-                          {igChecking ? <Loader2 className="animate-spin" size={16} /> : <Send size={16} />} Connect / check Instagram
-                        </Button>
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <p className="text-sm text-text">Connected as <strong>@{ig.username}</strong></p>
-                      {format !== 'square' && <p className="text-sm text-text-muted">Instagram posting uses the Square picture. Choose “Square post” above.</p>}
-                      {!igAsk ? (
-                        <div>
-                          <Button type="button" disabled={busy || format !== 'square' || (!design.thumbnail && !photo)} onClick={() => setIgAsk(true)}>
-                            <Send size={16} /> Post to Instagram
-                          </Button>
-                        </div>
-                      ) : (
-                        <div role="alertdialog" aria-label="Confirm the Instagram post" className="flex flex-col gap-2 rounded-xl bg-accent-soft p-3">
-                          <p className="text-sm text-text">Post this picture and caption to <strong>@{ig.username}</strong> now? It will be public.</p>
-                          <div className="flex flex-wrap gap-2">
-                            <Button type="button" disabled={busy} onClick={postNow}>Yes, post now</Button>
-                            <Button type="button" variant="outline" onClick={() => setIgAsk(false)}>Cancel</Button>
-                          </div>
-                        </div>
-                      )}
-                    </>
-                  )}
+                  <span className="text-sm font-medium text-text">AI model picture</span>
+                  <p className="text-sm text-text-muted">
+                    The AI draws a child wearing your design. It is an AI picture, not a photo of the real shirt, and it is labelled
+                    “AI-made picture”. The shirt may differ in small details, so look closely before you use it.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select className="h-11 rounded-xl border border-border bg-surface px-3 text-base text-text" value={who} aria-label="Who is shown"
+                      onChange={e => setWho(e.target.value as ModelId)}>
+                      {(Object.keys(MODELS) as ModelId[]).map(id => <option key={id} value={id}>{MODELS[id].label}</option>)}
+                    </select>
+                    <Button type="button" variant="outline" disabled={busy || !design.thumbnail} onClick={makeModelPicture}>
+                      {busy ? <Loader2 className="animate-spin" size={16} /> : <Camera size={16} />} Make AI model picture
+                    </Button>
+                  </div>
+                </div>
+              )}
+              {preview && (
+                <div className="flex flex-col gap-2">
+                  <img src={preview} alt="Preview of the picture that will be shared" className="w-full max-w-sm self-start rounded-xl border border-border" />
+                  <p className="text-sm text-text-muted">Preview: this is exactly the picture that will be shared or saved.</p>
                 </div>
               )}
               <p className="text-sm text-text-muted">
-                {photo ? 'The picture is your own photo, cropped to fit, with your brand name added.' : 'The picture is your design’s saved preview on a plain background. It is a computer preview, not a photo of the real shirt.'}
+                {photo ? (photoAi ? 'The picture is AI-made (labelled on the picture). It is not a photo of the real shirt.' : 'The picture is your own photo, cropped to fit, with your brand name added.') : 'The picture is your design’s saved preview on a plain background. It is a computer preview, not a photo of the real shirt.'}
               </p>
             </Card>
           )}
