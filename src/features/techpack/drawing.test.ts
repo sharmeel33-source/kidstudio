@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { assignRefs, callouts, drawingPointIds, shapes, VIEW, type DrawingInput } from './drawing'
+import { assignRefs, callouts, drawingPointIds, logoMarks, shapes, VIEW, type DrawingInput } from './drawing'
 
 const input = (over: Partial<DrawingInput> = {}): DrawingInput => ({
-  sleeve: 'full', collar: 'regular', pockets: 0, pocketStyle: 'plain', refs: {}, ...over,
+  sleeve: 'full', collar: 'regular', pockets: 0, pocketStyle: 'plain', refs: {}, logos: [], ...over,
 })
 
 describe('drawing points and letters', () => {
@@ -53,5 +53,24 @@ describe('shapes and callouts', () => {
         expect(y).toBeGreaterThanOrEqual(0); expect(y).toBeLessThanOrEqual(VIEW.height)
       }
     }
+  })
+})
+
+describe('pocket position and logo marks', () => {
+  it('draws the pocket distances only when the table has them, keyed to letters', () => {
+    const refs = assignRefs(['chest', 'pocket_width', 'pocket_height', 'pocket_down', 'pocket_across'], 'full', 1)
+    const ids = callouts(input({ pockets: 1, refs })).map(c => c.pointId)
+    expect(ids).toContain('pocket_down')
+    expect(ids).toContain('pocket_across')
+    expect(callouts(input({ pockets: 1, refs: assignRefs(['chest'], 'full', 1) })).map(c => c.pointId)).not.toContain('pocket_down')
+  })
+  it('tags front logos on the drawing and lists the others as not shown', () => {
+    const { marks, notShown } = logoMarks(input({
+      logos: [{ tag: 'L1', position: 'left_chest' }, { tag: 'L2', position: 'back_yoke' }, { tag: 'L3', position: 'right_sleeve' }],
+    }))
+    expect(marks.map(m => m.tag)).toEqual(['L1', 'L3'])
+    expect(notShown).toEqual([{ tag: 'L2', position: 'back_yoke' }])
+    expect(marks[0].x).toBeGreaterThan(VIEW.width / 2) // the wearer's left is on the right of the picture
+    expect(marks[1].x).toBeLessThan(VIEW.width / 2)
   })
 })

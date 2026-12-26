@@ -11,9 +11,9 @@
  *
  * PDF colours live here as one palette because a PDF has no CSS variables.
  */
-import { Circle, Document, G, Image, Line, Page, Path, StyleSheet, Svg, Text, View } from '@react-pdf/renderer'
+import { Circle, Document, G, Image, Line, Page, Path, Rect, StyleSheet, Svg, Text, View } from '@react-pdf/renderer'
 import { TBC, type Maybe, type TechPackData } from './build'
-import { callouts, shapes, VIEW } from './drawing'
+import { callouts, logoMarks, shapes, VIEW } from './drawing'
 
 const C = {
   text: '#2B2A28', muted: '#7A746B', line: '#ECE4D8', head: '#F4EEE5', accent: '#C8743C',
@@ -90,6 +90,12 @@ function FlatDrawing({ data, width }: { data: TechPackData; width: number }) {
       {shapes(input).map((shape, i) => shape.kind === 'path'
         ? <Path key={i} d={shape.d!} stroke={C.text} strokeWidth={1.2} fill={C.white} />
         : <Line key={i} x1={shape.from![0]} y1={shape.from![1]} x2={shape.to![0]} y2={shape.to![1]} stroke={C.muted} strokeWidth={0.8} strokeDasharray={shape.dashed ? '3 3' : undefined} />)}
+      {logoMarks(input).marks.map(mark => (
+        <G key={mark.tag}>
+          <Rect x={mark.x} y={mark.y} width={mark.w} height={mark.h} rx={2} fill={C.white} stroke={C.text} strokeWidth={1} strokeDasharray="3 2" />
+          <Text x={mark.x + 5.5} y={mark.y + 11} style={{ fontSize: 8, fill: C.text }}>{mark.tag}</Text>
+        </G>
+      ))}
       {callouts(input).map(c => (
         <G key={c.pointId}>
           <Line x1={c.from[0]} y1={c.from[1]} x2={c.to[0]} y2={c.to[1]} stroke={C.accent} strokeWidth={1.4} />
@@ -134,12 +140,15 @@ export default function TechPackDocument({ data, images }: { data: TechPackData;
 
           <View style={{ width: 320, alignItems: 'center' }}>
             <Text style={[s.h2, { marginTop: 0, alignSelf: 'flex-start' }]}>Technical drawing</Text>
-            <FlatDrawing data={data} width={305} />
+            <FlatDrawing data={data} width={285} />
             <Text style={[s.muted, { fontSize: 7, textAlign: 'center' }]}>Front flat, schematic, NOT TO SCALE. Letters match the “Ref” column on page 2. Buttons are not drawn: their number is to be confirmed.</Text>
-            <View style={{ alignSelf: 'stretch', marginTop: 4 }}>
+            <View style={{ alignSelf: 'stretch', marginTop: 4, flexDirection: 'row', flexWrap: 'wrap' }}>
+              {data.logos.map(logo => (
+                <Text key={logo.tag} style={{ fontSize: 7, width: '100%' }}><Text style={s.ref}>{logo.tag}  </Text>{clip(logo.logoName, 24)}, {logo.position}{logoMarks(data.drawing).notShown.some(n => n.tag === logo.tag) ? ' (on the back, not drawn)' : ''}: size and position per size on page 2</Text>
+              ))}
               {m.state === 'approved'
                 ? m.rows.filter(r => r.ref).map(r => (
-                  <Text key={r.pointId} style={{ fontSize: 7.5 }}><Text style={s.ref}>{r.ref}  </Text>{r.label}</Text>
+                  <Text key={r.pointId} style={{ fontSize: 7, width: '50%', paddingRight: 4 }}><Text style={s.ref}>{r.ref}  </Text>{r.label}</Text>
                 ))
                 : <Text style={[s.tbc, { fontSize: 7.5 }]}>Measurement points: {TBC} (no approved size chart linked)</Text>}
             </View>
@@ -200,7 +209,7 @@ export default function TechPackDocument({ data, images }: { data: TechPackData;
             <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
               {images.logos[logo.logoId] && <Image src={images.logos[logo.logoId]!} style={{ width: 26, height: 26, objectFit: 'contain' }} />}
               <View style={{ flex: 1 }}>
-                <Text style={s.bold}>{logo.logoName} — {logo.position}</Text>
+                <Text style={s.bold}>{logo.tag}  {logo.logoName} — {logo.position}</Text>
                 <Text>Method: {logo.method ?? <Text style={s.tbc}>{TBC}</Text>}
                   {logo.colourCount ? ` · up to ${logo.colourCount} colours (preview setting)` : ''}
                   {logo.patch ? ` · ${logo.patch}` : ''}

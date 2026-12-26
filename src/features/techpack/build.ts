@@ -56,6 +56,8 @@ export type MeasurementsSection =
 export interface LogoSize { size: string; width: Maybe; height: Maybe; down: Maybe; across: Maybe }
 
 export interface LogoSpec {
+  /** L1, L2... the same tag as on the drawing */
+  tag: string
   logoId: string
   logoName: string
   position: string
@@ -194,7 +196,7 @@ function measurementsSection(input: BuildInput, open: string[]): MeasurementsSec
 function logoSpecs(input: BuildInput, open: string[]): LogoSpec[] {
   const { design, chart, standards, logoNames, unit } = input
   const sizes = chart?.status === 'approved' ? chart.sizes.map(s => s.label) : []
-  return design.placements.map(placement => {
+  return design.placements.map((placement, index) => {
     const logoName = logoNames[placement.logo_id] ?? 'Logo (not found)'
     const position = POSITION_LABELS[placement.position]
     const rows: LogoSize[] = sizes.map(size => {
@@ -216,6 +218,7 @@ function logoSpecs(input: BuildInput, open: string[]): LogoSpec[] {
     if (!placement.method) open.push(`Logo “${logoName}” (${position}): production method not chosen.`)
     const reference = standards.find(s => s.status === 'approved' && s.position === placement.position)
     return {
+      tag: `L${index + 1}`,
       logoId: placement.logo_id,
       logoName,
       position,
@@ -340,7 +343,7 @@ export function buildTechPack(input: BuildInput): TechPackData {
     logos,
     bom,
     colourways,
-    drawing: { sleeve: design.sleeve, collar: design.collar, pockets: trims.pockets, pocketStyle: trims.pocketStyle, refs },
+    drawing: { sleeve: design.sleeve, collar: design.collar, pockets: trims.pockets, pocketStyle: trims.pocketStyle, refs, logos: design.placements.map((p, i) => ({ tag: `L${i + 1}`, position: p.position })) },
     notes: [
       'All measurements and logo sizes come from the approved size chart and approved placement standards named in this document. Anything marked TO BE CONFIRMED has not been approved yet and must not be produced from.',
       'The picture is a computer preview. Its proportions and the screen colours are not measurements or thread, ink or button colour codes.',
