@@ -531,8 +531,8 @@ function readImages(value: unknown): Image[] | null {
 }
 
 class AiError extends Error {
-  code: 'not_set_up' | 'busy' | 'resting' | 'failed'
-  constructor(code: 'not_set_up' | 'busy' | 'resting' | 'failed', message: string) {
+  code: 'not_set_up' | 'busy' | 'resting' | 'failed' | 'flagged'
+  constructor(code: 'not_set_up' | 'busy' | 'resting' | 'failed' | 'flagged', message: string) {
     super(message)
     this.code = code
   }
@@ -575,6 +575,8 @@ async function httpError(response: Response): Promise<AiError> {
   // 429 = the free allowance of that service is used up; 503 = it is just busy
   if (response.status === 429) return new AiError('resting', reason)
   if (response.status === 503) return new AiError('busy', reason)
+  // Cloudflare's safety check refused the finished picture (code 3030). It is not about the allowance, and a new try often passes.
+  if (response.status === 400 && /flagged|"code":\s*3030/.test(detail)) return new AiError('flagged', reason)
   if (response.status === 401 || response.status === 403 || /api[ _]?key/i.test(detail)) {
     return new AiError('not_set_up', reason)
   }
@@ -843,11 +845,17 @@ async function wearShirt(who: string, pictures: Image[], look: string): Promise<
   const account = Deno.env.get('CLOUDFLARE_ACCOUNT_ID')
   const token = Deno.env.get('CLOUDFLARE_API_TOKEN')
   if (account && token) {
-    try { return { image: await fluxModelPicture(account, token, who, pictures, look), by: 'flux-2-klein-4b' } } catch (error) {
-      const e = asAiError(error); errors.push(e); console.error(`model picture, cloudflare failed (${e.code}): ${forLog(e.message)}`)
+    // the safety check sometimes refuses a picture by mistake: try again up to 3 times in all (about 115 of the free 10,000 daily Neurons each)
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try { return { image: await fluxModelPicture(account, token, who, pictures, look), by: 'flux-2-klein-4b' } } catch (error) {
+        const e = asAiError(error)
+        console.error(`model picture, cloudflare failed (${e.code}, try ${attempt}): ${forLog(e.message)}`)
+        if (e.code !== 'flagged' || attempt === 3) { errors.push(e); break }
+      }
     }
   }
-  throw errors.find(e => e.code === 'busy') ?? errors.find(e => e.code === 'resting') ?? errors[0] ?? new AiError('not_set_up', 'No image service is set up')
+  // the busy answer wins; otherwise the LAST service tried says what happened (Gemini's free plan has no pictures, which must not hide Cloudflare's answer)
+  throw errors.find(e => e.code === 'busy') ?? errors.findLast(e => e.code !== 'not_set_up') ?? errors[0] ?? new AiError('not_set_up', 'No image service is set up')
 }
 
 async function handle(request: Request): Promise<Response> {

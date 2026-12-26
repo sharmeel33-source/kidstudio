@@ -52,3 +52,11 @@ describe('the fabric must be copied as exactly as the AI can', () => {
     expect(source).toContain('cleanLook(body.pattern)')
   })
 })
+
+describe('the failure message tells the truth', () => {
+  it('has its own words for a picture the safety check refused, and retries it', () => {
+    expect(MODEL_MESSAGES.flagged).toMatch(/safety check/)
+    expect(source).toContain("new AiError('flagged'")
+    expect(source).toContain('attempt <= 3')
+  })
+})

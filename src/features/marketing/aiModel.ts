@@ -30,6 +30,7 @@ export const MODEL_MESSAGES: Record<string, string> = {
   not_set_up: 'The AI model picture is not set up yet. Use your own photo or the design picture.',
   limit: 'The AI is resting until tomorrow. Try again then.',
   resting: 'The free AI picture allowance is used up for now (both Google and Cloudflare). Try again tomorrow or use your own photo.',
+  flagged: 'The AI\'s safety check blocked that picture (it sometimes does this by mistake). Try again, or pick a different age.',
   busy: 'The AI is busy right now. Try again in a minute.',
   signed_out: 'Please sign in again to use the AI.',
   failed: 'The AI could not make the picture. Try again, or use your own photo.',
