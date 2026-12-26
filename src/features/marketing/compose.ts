@@ -99,15 +99,42 @@ export function coverRect(srcW: number, srcH: number, width: number, height: num
   return { x: (width - w) / 2, y: (height - h) / 2, w, h }
 }
 
-/** The owner's own photo (for example the real sample shirt worn by a child) framed for sharing, with the brand name. */
-export async function composePhoto(photo: string, format: Format, brand: string | null): Promise<Blob> {
+/** The average colour of one edge row of a picture, as an rgb() string. */
+function edgeColour(image: HTMLImageElement, bottom: boolean): string {
+  const probe = document.createElement('canvas')
+  probe.width = 64
+  probe.height = 64
+  const ctx = probe.getContext('2d')!
+  ctx.drawImage(image, 0, 0, 64, 64)
+  const { data } = ctx.getImageData(0, bottom ? 62 : 0, 64, 2)
+  const sum = [0, 0, 0]
+  for (let i = 0; i < data.length; i += 4) { sum[0] += data[i]; sum[1] += data[i + 1]; sum[2] += data[i + 2] }
+  const n = data.length / 4
+  return `rgb(${Math.round(sum[0] / n)}, ${Math.round(sum[1] / n)}, ${Math.round(sum[2] / n)})`
+}
+
+/**
+ * A picture framed for sharing, with the brand name under it. The owner's own photo fills the frame ('cover', the overflow is cropped);
+ * the AI picture is shown WHOLE ('contain': head to feet, never cropped) and the frame is filled with its own backdrop colours.
+ */
+export async function composePhoto(photo: string, format: Format, brand: string | null, fit: 'cover' | 'contain' = 'cover'): Promise<Blob> {
   const { width, height } = FORMATS[format]
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
   const ctx = canvas.getContext('2d')!
   const image = await load(photo)
-  const at = coverRect(image.naturalWidth, image.naturalHeight, width, height)
+  let at = coverRect(image.naturalWidth, image.naturalHeight, width, height)
+  if (fit === 'contain') {
+    const gradient = ctx.createLinearGradient(0, 0, 0, height)
+    gradient.addColorStop(0, edgeColour(image, false))
+    gradient.addColorStop(1, edgeColour(image, true))
+    ctx.fillStyle = gradient
+    ctx.fillRect(0, 0, width, height)
+    const scale = Math.min(width / image.naturalWidth, height / image.naturalHeight)
+    const [w, h] = [image.naturalWidth * scale, image.naturalHeight * scale]
+    at = { x: (width - w) / 2, y: (height - h) / 2, w, h }
+  }
   ctx.imageSmoothingQuality = 'high'
   ctx.drawImage(image, at.x, at.y, at.w, at.h)
   if (brand) {

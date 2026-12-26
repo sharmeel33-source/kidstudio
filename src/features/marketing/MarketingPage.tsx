@@ -13,7 +13,7 @@ import { isSmallPicture } from '@/features/designs/pictureSize'
 import { useProfile } from '@/features/settings/profile'
 import { buildCaption } from './caption'
 import { AI_BACKGROUND_ENABLED, requestBackground, SCENES, type SceneId } from './aiBackground'
-import { saveImageFile, fileFromDataUrl, SAVE_MESSAGES } from '@/lib/saveFile'
+import { saveImageFile, SAVE_MESSAGES } from '@/lib/saveFile'
 import { AI_MODEL_ENABLED, MODEL_BACKDROPS, MODELS, modelInputs, requestModelPicture, type ModelBackdrop, type ModelId } from './aiModel'
 import { useFabrics } from '@/features/fabrics/useFabrics'
 import { BACKGROUNDS, composePhoto, composePicture, FORMATS, type Background, type Format } from './compose'
@@ -21,6 +21,7 @@ import { BACKGROUNDS, composePhoto, composePicture, FORMATS, type Background, ty
 interface Choices {
   thumbnail: string | null
   photo: string | null
+  photoAi: boolean
   background: Background
   format: Format
   brand: string | null
@@ -29,7 +30,7 @@ interface Choices {
 
 /** The picture for the current choices. A photo (the owner's or the AI's) is used as it is, with its own backdrop. */
 function renderChoice(c: Choices): Promise<Blob> {
-  return c.photo ? composePhoto(c.photo, c.format, c.brand) : composePicture(c.thumbnail!, c.format, c.brand, c.background, c.sceneUrl)
+  return c.photo ? composePhoto(c.photo, c.format, c.brand, c.photoAi ? 'contain' : 'cover') : composePicture(c.thumbnail!, c.format, c.brand, c.background, c.sceneUrl)
 }
 
 export default function MarketingPage() {
@@ -87,7 +88,7 @@ export default function MarketingPage() {
       if (!reply.ok) { toast.error(reply.message); return null }
       sceneUrl = reply.url
     }
-    const blob = await renderChoice({ thumbnail: design?.thumbnail ?? null, photo, background, format, brand: brandName, sceneUrl })
+    const blob = await renderChoice({ thumbnail: design?.thumbnail ?? null, photo, photoAi, background, format, brand: brandName, sceneUrl })
     const name = design?.name.replace(/[^\p{L}\p{N}]+/gu, '-') || 'design'
     return new File([blob], `${name}-${photo ? (photoAi ? 'ai' : 'photo') : 'design'}-${format}.jpg`, { type: 'image/jpeg' })
   }
@@ -136,7 +137,7 @@ export default function MarketingPage() {
     let cancelled = false
     const timer = setTimeout(async () => {
       try {
-        const blob = await renderChoice({ thumbnail: design.thumbnail, photo, background, format, brand: brandName, sceneUrl: null })
+        const blob = await renderChoice({ thumbnail: design.thumbnail, photo, photoAi, background, format, brand: brandName, sceneUrl: null })
         if (cancelled) return
         const url = URL.createObjectURL(blob)
         if (madeUrl.current) URL.revokeObjectURL(madeUrl.current)
@@ -145,7 +146,7 @@ export default function MarketingPage() {
       } catch { /* the Preview button shows the error */ }
     }, 250)
     return () => { cancelled = true; clearTimeout(timer) }
-  }, [design, photo, format, background, scene, brandName, choiceKey])
+  }, [design, photo, photoAi, format, background, scene, brandName, choiceKey])
 
   async function showPreview() {
     setBusy(true)
@@ -163,10 +164,10 @@ export default function MarketingPage() {
     }
   }
 
-  /** Saves the AI picture exactly as the AI made it (full size, no brand name added). On an iPhone this opens the share list, where "Save Image" puts it in Photos. */
+  /** Saves the AI picture in the chosen size, with the brand name under it. On an iPhone this opens the share list, where "Save Image" puts it in Photos. */
   async function downloadAiPicture(picture: string, name: string) {
-    const png = picture.startsWith('data:image/png')
-    const file = await fileFromDataUrl(picture, `${name.replace(/[^\p{L}\p{N}]+/gu, '-') || 'design'}-ai-model.${png ? 'png' : 'jpg'}`)
+    const blob = await composePhoto(picture, format, brandName, 'contain')
+    const file = new File([blob], `${name.replace(/[^\p{L}\p{N}]+/gu, '-') || 'design'}-ai-model-${format}.jpg`, { type: 'image/jpeg' })
     const result = await saveImageFile(file)
     if (result === 'failed') toast.error(SAVE_MESSAGES.failed); else if (result !== 'cancelled') toast.success(SAVE_MESSAGES[result])
   }
