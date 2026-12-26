@@ -69,12 +69,20 @@ export async function modelInputs(design: string, fabricUrl: string | null): Pro
 }
 
 /** The model picture as a data URL, or the reason there is none. */
+/** The backdrop of the AI picture. The AI draws it, so a new choice means a new picture. */
+export const MODEL_BACKDROPS = {
+  studio: { label: 'Studio white' },
+  warm: { label: 'Warm beige' },
+  dark: { label: 'Dark charcoal' },
+} as const
+export type ModelBackdrop = keyof typeof MODEL_BACKDROPS
+
 /** `pattern` is the fabric's saved few words about how it looks (for example "small navy-and-white gingham check"). */
-export async function requestModelPicture(pictures: AiImage[], who: ModelId, pattern: string | null = null): Promise<{ ok: true; url: string } | { ok: false; message: string }> {
+export async function requestModelPicture(pictures: AiImage[], who: ModelId, pattern: string | null = null, backdrop: ModelBackdrop = 'studio'): Promise<{ ok: true; url: string } | { ok: false; message: string }> {
   const fail = (code = 'failed') => ({ ok: false as const, message: MODEL_MESSAGES[code] ?? MODEL_MESSAGES.failed })
   if (!pictures.length) return fail()
   try {
-    const { data, error } = await supabase.functions.invoke('ai-advisor', { body: { action: 'model', who, images: pictures, ...(pattern && { pattern }) } })
+    const { data, error } = await supabase.functions.invoke('ai-advisor', { body: { action: 'model', who, backdrop, images: pictures, ...(pattern && { pattern }) } })
     if (error) return fail((error as { context?: { status?: number } }).context?.status === 404 ? 'not_set_up' : 'failed')
     const reply = modelReplySchema.parse(data)
     if (!reply.ok || !reply.image) return fail(reply.code)

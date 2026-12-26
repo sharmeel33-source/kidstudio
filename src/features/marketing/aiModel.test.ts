@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { MODELS, MODEL_AGES, MODEL_MESSAGES, modelReplySchema } from './aiModel'
+import { MODELS, MODEL_AGES, MODEL_BACKDROPS, MODEL_MESSAGES, modelReplySchema } from './aiModel'
 
 const source = readFileSync('supabase/functions/ai-advisor/index.ts', 'utf8').replace(/\r\n/g, '\n')
 const rules = /const MODEL_COPY = '([^']*)'/.exec(source)?.[1] ?? ''
@@ -59,5 +59,13 @@ describe('the failure message tells the truth', () => {
     expect(source).toContain("new AiError('flagged'")
     expect(source).toContain('attempt <= 3')
     expect(source).toContain('fully and neatly dressed')
+  })
+})
+
+describe('the backdrop of the AI picture', () => {
+  it('has the same choices in the app and in the function, and asks the AI to draw it', () => {
+    const block = /const MODEL_BACKDROPS[^{]*\{([\s\S]*?)\n\}/.exec(source)?.[1] ?? ''
+    expect([...block.matchAll(/^\s+(\w+):/gm)].map(m => m[1])).toEqual(Object.keys(MODEL_BACKDROPS))
+    expect(source).toContain("rules.replace('{backdrop}', backdrop)")
   })
 })

@@ -761,7 +761,13 @@ const MODEL_AGES = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
 const MODEL_WHO: Record<string, string> = Object.fromEntries(
   MODEL_AGES.map(age => [`boy${age}`, `a boy of about ${age} years old with a natural, friendly expression`]),
 )
-const MODEL_STYLE = 'A professional, modern fashion studio photograph of a child model, in the style of a premium kidswear catalogue: soft even studio lighting, a perfectly plain, flat, uniform warm light-grey backdrop (about #D9D4CC) with no gradient, no floor line, no vignette and no shadows or objects on it, sharp focus, a natural confident standing pose facing the camera with arms relaxed, the whole shirt clearly visible. The child is fully and neatly dressed: the shirt buttoned up as in the picture, plain long trousers and closed shoes. No text, no logos other than the shirt\'s own, no watermark.'
+/** The backdrop the owner picks for the AI picture (fixed list, so the app cannot send its own words). */
+const MODEL_BACKDROPS: Record<string, string> = {
+  studio: 'a clean seamless warm-white backdrop',
+  warm: 'a soft, even, warm sand-beige seamless backdrop',
+  dark: 'a deep charcoal seamless backdrop, with the light falling softly on the child',
+}
+const MODEL_STYLE = 'A professional, modern fashion studio photograph of a child model, in the style of a premium kidswear catalogue: soft even studio lighting, {backdrop}, sharp focus, a natural confident standing pose facing the camera with arms relaxed, the whole shirt clearly visible. The child is fully and neatly dressed: the shirt buttoned up as in the picture, plain long trousers and closed shoes. No text, no logos other than the shirt\'s own, no watermark.'
 // What "exact" means for the shirt. The first picture is the shirt, cropped close; the second is its fabric shown repeated 2 x 2.
 const MODEL_COPY = 'Copy the shirt exactly: the same collar, sleeves, cuffs, front buttons, pocket and logo in the same places and colours. Do not redraw, simplify, restyle or recolour it. The cloth must be exactly the fabric in the second picture: the same pattern, the same colours, and the same pattern size, so the repeat looks as small or as large as in that picture and continues across the body, both sleeves, the collar and the pocket without changing the number of stripes or checks. Do not add any other print, texture or shine.'
 const MODEL_COPY_ONE = 'Copy the shirt exactly: the same fabric pattern and colours, the same collar, sleeves, cuffs, front buttons, pocket and logo in the same places. Do not redraw, simplify, restyle or recolour it.'
@@ -778,7 +784,7 @@ const FLUX_MODEL = '@cf/black-forest-labs/flux-2-klein-4b'
 const asAiError = (error: unknown): AiError =>
   error instanceof AiError ? error : new AiError((error as Error).name === 'TimeoutError' ? 'busy' : 'failed', String((error as Error).message))
 
-async function geminiModelPicture(key: string, who: string, pictures: Image[], look: string): Promise<Image> {
+async function geminiModelPicture(key: string, who: string, pictures: Image[], look: string, backdrop: string): Promise<Image> {
   const model = Deno.env.get('GEMINI_IMAGE_MODEL') ?? 'gemini-2.5-flash-image'
   const rules = pictures.length > 1 ? MODEL_RULES : MODEL_RULES_ONE
   const body = await post(
@@ -787,7 +793,7 @@ async function geminiModelPicture(key: string, who: string, pictures: Image[], l
     {
       contents: [{ role: 'user', parts: [
         ...pictures.map(picture => ({ inline_data: { mime_type: picture.mime_type, data: picture.data } })),
-        { text: `Create a photograph of ${who} wearing the shirt shown in the first picture. ${look ? `The cloth looks like: ${look}. ` : ''}${rules}` },
+        { text: `Create a photograph of ${who} wearing the shirt shown in the first picture. ${look ? `The cloth looks like: ${look}. ` : ''}${rules.replace('{backdrop}', backdrop)}` },
       ] }],
       generationConfig: { responseModalities: ['TEXT', 'IMAGE'] },
     },
@@ -806,12 +812,12 @@ async function geminiModelPicture(key: string, who: string, pictures: Image[], l
 }
 
 /** FLUX.2 [klein] 4B on Cloudflare: reference pictures go in as input_image_0, input_image_1 (each under 512 px). */
-async function fluxModelPicture(account: string, token: string, who: string, pictures: Image[], look: string): Promise<Image> {
+async function fluxModelPicture(account: string, token: string, who: string, pictures: Image[], look: string, backdrop: string): Promise<Image> {
   const form = new FormData()
   const rules = pictures.length > 1
     ? MODEL_COPY.replace('the first picture', 'image 0').replace('the second picture', 'image 1').replace('in the second picture', 'in image 1') + ' ' + MODEL_STYLE
     : MODEL_RULES_ONE
-  form.append('prompt', `Create a photograph of ${who} wearing the shirt shown in image 0. ${look ? `The cloth looks like: ${look}. ` : ''}${rules}`)
+  form.append('prompt', `Create a photograph of ${who} wearing the shirt shown in image 0. ${look ? `The cloth looks like: ${look}. ` : ''}${rules.replace('{backdrop}', backdrop)}`)
   form.append('width', '896')
   form.append('height', '1120')
   pictures.slice(0, 2).forEach((picture, i) => {
@@ -834,11 +840,11 @@ async function fluxModelPicture(account: string, token: string, who: string, pic
 }
 
 /** Gemini first, then Cloudflare; the error of the first one that said something useful if both fail. */
-async function wearShirt(who: string, pictures: Image[], look: string): Promise<{ image: Image; by: string }> {
+async function wearShirt(who: string, pictures: Image[], look: string, backdrop: string): Promise<{ image: Image; by: string }> {
   const errors: AiError[] = []
   const key = Deno.env.get('GEMINI_API_KEY')
   if (key) {
-    try { return { image: await geminiModelPicture(key, who, pictures, look), by: 'gemini' } } catch (error) {
+    try { return { image: await geminiModelPicture(key, who, pictures, look, backdrop), by: 'gemini' } } catch (error) {
       const e = asAiError(error); errors.push(e); console.error(`model picture, gemini failed (${e.code}): ${forLog(e.message)}`)
     }
   }
@@ -848,7 +854,7 @@ async function wearShirt(who: string, pictures: Image[], look: string): Promise<
     // the safety check sometimes refuses a picture by mistake: try again up to 3 times in all (about 115 of the free 10,000 daily Neurons each).
     // The 3rd try sends the shirt picture alone, a different input combination (the fabric is then described in words only).
     for (let attempt = 1; attempt <= 3; attempt++) {
-      try { return { image: await fluxModelPicture(account, token, who, attempt === 3 ? pictures.slice(0, 1) : pictures, look), by: 'flux-2-klein-4b' } } catch (error) {
+      try { return { image: await fluxModelPicture(account, token, who, attempt === 3 ? pictures.slice(0, 1) : pictures, look, backdrop), by: 'flux-2-klein-4b' } } catch (error) {
         const e = asAiError(error)
         console.error(`model picture, cloudflare failed (${e.code}, try ${attempt}): ${forLog(e.message)}`)
         if (e.code !== 'flagged' || attempt === 3) { errors.push(e); break }
@@ -931,7 +937,7 @@ async function handle(request: Request): Promise<Response> {
     if (taken.data < 0) return reply({ ok: false, code: 'limit' })
     try {
       const started = Date.now()
-      const { image, by } = await wearShirt(who, shirt, cleanLook(body.pattern))
+      const { image, by } = await wearShirt(who, shirt, cleanLook(body.pattern), MODEL_BACKDROPS[typeof body.backdrop === 'string' && Object.hasOwn(MODEL_BACKDROPS, body.backdrop) ? body.backdrop : 'studio'])
       console.log(`model picture made by ${by} in ${Date.now() - started} ms`)
       return reply({ ok: true, image })
     } catch (error) {

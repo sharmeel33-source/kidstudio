@@ -29,13 +29,7 @@ function load(src: string): Promise<HTMLImageElement> {
   })
 }
 
-/** Said when a picture's own backdrop could not be told apart from the person or garment. */
-export const NO_CUTOUT = 'The background could not be separated from this picture.'
-
-/**
- * The preview on a calm studio background, with the brand name under it.
- * `strict` (for an AI picture of a child): the picture's flat backdrop MUST be cut away with that tolerance, or this throws NO_CUTOUT.
- */
+/** The preview on a calm studio background, with the brand name under it. */
 export async function composePicture(
   thumbnail: string,
   format: Format,
@@ -43,7 +37,6 @@ export async function composePicture(
   background: Background = 'studio',
   /** an AI-made scene (data URL) drawn behind the garment instead of a built-in background */
   scene: string | null = null,
-  strict: { tolerance: number } | null = null,
 ): Promise<Blob> {
   const { width, height } = FORMATS[format]
   const canvas = document.createElement('canvas')
@@ -68,8 +61,7 @@ export async function composePicture(
   }
 
   // the garment cut out of its flat preview colour, or the whole picture if that cannot be trusted
-  const cutout = await cutOutGarment(thumbnail, strict?.tolerance).catch(() => null)
-  if (strict && !cutout) throw new Error(NO_CUTOUT)
+  const cutout = await cutOutGarment(thumbnail).catch(() => null)
   const image = cutout ?? await load(thumbnail)
   const [sourceW, sourceH] = image instanceof HTMLCanvasElement ? [image.width, image.height] : [image.naturalWidth, image.naturalHeight]
   const room = { w: width * 0.86, h: height * (format === 'story' ? 0.6 : 0.78) }
