@@ -761,7 +761,7 @@ const MODEL_AGES = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
 const MODEL_WHO: Record<string, string> = Object.fromEntries(
   MODEL_AGES.map(age => [`boy${age}`, `a boy of about ${age} years old with a natural, friendly expression`]),
 )
-const MODEL_STYLE = 'A professional, modern fashion studio photograph of a child model, in the style of a premium kidswear catalogue: soft even studio lighting, a clean seamless warm-white backdrop, sharp focus, a natural confident standing pose facing the camera with arms relaxed, the whole shirt clearly visible. No text, no logos other than the shirt\'s own, no watermark.'
+const MODEL_STYLE = 'A professional, modern fashion studio photograph of a child model, in the style of a premium kidswear catalogue: soft even studio lighting, a clean seamless warm-white backdrop, sharp focus, a natural confident standing pose facing the camera with arms relaxed, the whole shirt clearly visible. The child is fully and neatly dressed: the shirt buttoned up as in the picture, plain long trousers and closed shoes. No text, no logos other than the shirt\'s own, no watermark.'
 // What "exact" means for the shirt. The first picture is the shirt, cropped close; the second is its fabric shown repeated 2 x 2.
 const MODEL_COPY = 'Copy the shirt exactly: the same collar, sleeves, cuffs, front buttons, pocket and logo in the same places and colours. Do not redraw, simplify, restyle or recolour it. The cloth must be exactly the fabric in the second picture: the same pattern, the same colours, and the same pattern size, so the repeat looks as small or as large as in that picture and continues across the body, both sleeves, the collar and the pocket without changing the number of stripes or checks. Do not add any other print, texture or shine.'
 const MODEL_COPY_ONE = 'Copy the shirt exactly: the same fabric pattern and colours, the same collar, sleeves, cuffs, front buttons, pocket and logo in the same places. Do not redraw, simplify, restyle or recolour it.'
@@ -845,9 +845,10 @@ async function wearShirt(who: string, pictures: Image[], look: string): Promise<
   const account = Deno.env.get('CLOUDFLARE_ACCOUNT_ID')
   const token = Deno.env.get('CLOUDFLARE_API_TOKEN')
   if (account && token) {
-    // the safety check sometimes refuses a picture by mistake: try again up to 3 times in all (about 115 of the free 10,000 daily Neurons each)
+    // the safety check sometimes refuses a picture by mistake: try again up to 3 times in all (about 115 of the free 10,000 daily Neurons each).
+    // The 3rd try sends the shirt picture alone, a different input combination (the fabric is then described in words only).
     for (let attempt = 1; attempt <= 3; attempt++) {
-      try { return { image: await fluxModelPicture(account, token, who, pictures, look), by: 'flux-2-klein-4b' } } catch (error) {
+      try { return { image: await fluxModelPicture(account, token, who, attempt === 3 ? pictures.slice(0, 1) : pictures, look), by: 'flux-2-klein-4b' } } catch (error) {
         const e = asAiError(error)
         console.error(`model picture, cloudflare failed (${e.code}, try ${attempt}): ${forLog(e.message)}`)
         if (e.code !== 'flagged' || attempt === 3) { errors.push(e); break }

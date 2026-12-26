@@ -58,5 +58,6 @@ describe('the failure message tells the truth', () => {
     expect(MODEL_MESSAGES.flagged).toMatch(/safety check/)
     expect(source).toContain("new AiError('flagged'")
     expect(source).toContain('attempt <= 3')
+    expect(source).toContain('fully and neatly dressed')
   })
 })
