@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { coverRect } from './compose'
+import { coverRect, FORMATS } from './compose'
 
 describe('coverRect', () => {
   it('fills a square frame from a tall photo by cropping top and bottom', () => {
@@ -21,5 +21,12 @@ describe('coverRect', () => {
       expect(r.x).toBeLessThanOrEqual(0.0001); expect(r.y).toBeLessThanOrEqual(0.0001)
       expect(r.x + r.w).toBeGreaterThanOrEqual(1079.999); expect(r.y + r.h).toBeGreaterThanOrEqual(1919.999)
     }
+  })
+})
+
+describe('picture sizes', () => {
+  it('offers the Instagram square post, portrait post and story sizes', () => {
+    expect(Object.fromEntries(Object.entries(FORMATS).map(([k, v]) => [k, [v.width, v.height]])))
+      .toEqual({ square: [1080, 1080], portrait: [1080, 1350], story: [1080, 1920] })
   })
 })

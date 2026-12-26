@@ -34,10 +34,10 @@ function load(src: string): Promise<HTMLImageElement> {
 }
 
 /** The garment on a transparent background, or null if the cut-out cannot be trusted. */
-export async function cutOutGarment(thumbnail: string): Promise<HTMLCanvasElement | null> {
+export async function cutOutGarment(thumbnail: string, tolerance = 14): Promise<HTMLCanvasElement | null> {
   const image = await load(thumbnail)
   // bg null = detected from the picture's border; a gentle tolerance keeps fabric colours safe
-  const canvas = removeBackground(image, null, 14)
+  const canvas = removeBackground(image, null, tolerance)
   const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
   return isUsableCutout(transparentShare(data)) ? canvas : null
 }

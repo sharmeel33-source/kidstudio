@@ -1,5 +1,5 @@
 /** Product pictures made from the design's saved 3D preview (browser only). No AI, no network. */
-export type Format = 'square' | 'story'
+export type Format = 'square' | 'portrait' | 'story'
 
 import { cutOutGarment } from './cutout'
 
@@ -12,8 +12,9 @@ export const BACKGROUNDS = {
 export type Background = keyof typeof BACKGROUNDS
 
 export const FORMATS: Record<Format, { label: string; width: number; height: number }> = {
-  square: { label: 'Square post', width: 1080, height: 1080 },
-  story: { label: 'Story', width: 1080, height: 1920 },
+  square: { label: 'Square post (1:1)', width: 1080, height: 1080 },
+  portrait: { label: 'Portrait post (4:5)', width: 1080, height: 1350 },
+  story: { label: 'Story (9:16)', width: 1080, height: 1920 },
 }
 
 const token = (name: string, fallback: string) =>
@@ -28,7 +29,13 @@ function load(src: string): Promise<HTMLImageElement> {
   })
 }
 
-/** The preview on a calm studio background, with the brand name under it. */
+/** Said when a picture's own backdrop could not be told apart from the person or garment. */
+export const NO_CUTOUT = 'The background could not be separated from this picture.'
+
+/**
+ * The preview on a calm studio background, with the brand name under it.
+ * `strict` (for an AI picture of a child): the picture's flat backdrop MUST be cut away with that tolerance, or this throws NO_CUTOUT.
+ */
 export async function composePicture(
   thumbnail: string,
   format: Format,
@@ -36,6 +43,7 @@ export async function composePicture(
   background: Background = 'studio',
   /** an AI-made scene (data URL) drawn behind the garment instead of a built-in background */
   scene: string | null = null,
+  strict: { tolerance: number } | null = null,
 ): Promise<Blob> {
   const { width, height } = FORMATS[format]
   const canvas = document.createElement('canvas')
@@ -60,7 +68,8 @@ export async function composePicture(
   }
 
   // the garment cut out of its flat preview colour, or the whole picture if that cannot be trusted
-  const cutout = await cutOutGarment(thumbnail).catch(() => null)
+  const cutout = await cutOutGarment(thumbnail, strict?.tolerance).catch(() => null)
+  if (strict && !cutout) throw new Error(NO_CUTOUT)
   const image = cutout ?? await load(thumbnail)
   const [sourceW, sourceH] = image instanceof HTMLCanvasElement ? [image.width, image.height] : [image.naturalWidth, image.naturalHeight]
   const room = { w: width * 0.86, h: height * (format === 'story' ? 0.6 : 0.78) }
@@ -85,15 +94,6 @@ export async function composePicture(
     ctx.textAlign = 'center'
     ctx.font = `600 ${format === 'story' ? 64 : 52}px Lora, serif`
     ctx.fillText(brand, width / 2, format === 'story' ? height * 0.86 : height * 0.93)
-  }
-  if (scene) {
-    // the scene is AI-made, and the picture says so (the shirt is the real one)
-    ctx.textAlign = 'left'
-    ctx.font = '500 24px "DM Sans", sans-serif'
-    ctx.fillStyle = 'rgba(255,255,255,0.9)'
-    ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 6
-    ctx.fillText('AI-made background', 28, height - 28)
-    ctx.shadowColor = 'transparent'
   }
   return new Promise((resolve, reject) =>
     canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('Could not make the picture.'))), 'image/jpeg', 0.92))

@@ -16,7 +16,41 @@ import { AI_BACKGROUND_ENABLED, requestBackground, SCENES, type SceneId } from '
 import { saveImageFile, fileFromDataUrl, SAVE_MESSAGES } from '@/lib/saveFile'
 import { AI_MODEL_ENABLED, MODELS, modelInputs, requestModelPicture, type ModelId } from './aiModel'
 import { useFabrics } from '@/features/fabrics/useFabrics'
-import { BACKGROUNDS, composePhoto, composePicture, FORMATS, type Background, type Format } from './compose'
+import { BACKGROUNDS, composePhoto, composePicture, FORMATS, NO_CUTOUT, type Background, type Format } from './compose'
+
+type ModelBackground = 'original' | Background
+
+/** How strictly the AI picture's flat backdrop is matched when it is cut away (the backdrop is asked to be one flat colour). */
+const MODEL_CUTOUT_TOLERANCE = 22
+
+interface Choices {
+  thumbnail: string | null
+  photo: string | null
+  photoAi: boolean
+  modelBg: ModelBackground
+  background: Background
+  format: Format
+  brand: string | null
+  sceneUrl: string | null
+}
+
+/** The picture for the current choices. `uncut`: the AI picture's backdrop could not be switched, so it is used as it is. */
+async function renderChoice(c: Choices): Promise<{ blob: Blob; uncut: boolean }> {
+  if (c.photo) {
+    if (c.photoAi && c.modelBg !== 'original') {
+      try {
+        return { blob: await composePicture(c.photo, c.format, c.brand, c.modelBg, null, { tolerance: MODEL_CUTOUT_TOLERANCE }), uncut: false }
+      } catch (e) {
+        if ((e as Error).message !== NO_CUTOUT) throw e
+        return { blob: await composePhoto(c.photo, c.format, c.brand), uncut: true }
+      }
+    }
+    return { blob: await composePhoto(c.photo, c.format, c.brand), uncut: false }
+  }
+  return { blob: await composePicture(c.thumbnail!, c.format, c.brand, c.background, c.sceneUrl), uncut: false }
+}
+
+const UNCUT_MESSAGE = 'The AI picture\'s backdrop could not be separated from the child, so the picture is used as it is.'
 
 export default function MarketingPage() {
   const { designs, loading, error, refetch } = useDesigns()
@@ -36,10 +70,11 @@ export default function MarketingPage() {
   const [photoAi, setPhotoAi] = useState(false)
   const [who, setWho] = useState<ModelId>('boy7')
   const aiPicture = photo && photoAi ? photo : null
-  const [made, setMade] = useState<{ url: string; key: string } | null>(null)
+  const [modelBg, setModelBg] = useState<ModelBackground>('original')
+  const [made, setMade] = useState<{ url: string; key: string; uncut: boolean } | null>(null)
   useEffect(() => () => { if (photo) URL.revokeObjectURL(photo) }, [photo])
   // a preview is only true for the choices it was made with: any change hides it
-  const choiceKey = [chosen, format, background, scene, photo, photoAi, brandName].join('|')
+  const choiceKey = [chosen, format, background, modelBg, scene, photo, photoAi, brandName].join('|')
   const preview = made?.key === choiceKey ? made.url : null
   const madeUrl = useRef<string | null>(null)
   useEffect(() => () => { if (madeUrl.current) URL.revokeObjectURL(madeUrl.current) }, [])
@@ -65,19 +100,17 @@ export default function MarketingPage() {
   }
 
   async function make(): Promise<File | null> {
-    if (photo) {
-      const blob = await composePhoto(photo, format, brandName)
-      return new File([blob], `${design?.name.replace(/[^\p{L}\p{N}]+/gu, '-') || 'photo'}-photo-${format}.jpg`, { type: 'image/jpeg' })
-    }
-    if (!design?.thumbnail) { toast.error('Save this design in the studio first, so it has a picture.'); return null }
+    if (!photo && !design?.thumbnail) { toast.error('Save this design in the studio first, so it has a picture.'); return null }
     let sceneUrl: string | null = null
-    if (scene) {
+    if (!photo && scene) {
       const reply = await requestBackground(scene)
       if (!reply.ok) { toast.error(reply.message); return null }
       sceneUrl = reply.url
     }
-    const blob = await composePicture(design.thumbnail, format, brandName, background, sceneUrl)
-    return new File([blob], `${design.name.replace(/[^\p{L}\p{N}]+/gu, '-') || 'design'}-${format}.jpg`, { type: 'image/jpeg' })
+    const { blob, uncut } = await renderChoice({ thumbnail: design?.thumbnail ?? null, photo, photoAi, modelBg, background, format, brand: brandName, sceneUrl })
+    if (uncut) toast.message(UNCUT_MESSAGE)
+    const name = design?.name.replace(/[^\p{L}\p{N}]+/gu, '-') || 'design'
+    return new File([blob], `${name}-${photo ? (photoAi ? 'ai' : 'photo') : 'design'}-${format}.jpg`, { type: 'image/jpeg' })
   }
 
   /** One button: the phone's share list (Instagram, WhatsApp, Messages...). The caption is copied to paste. */
@@ -124,18 +157,16 @@ export default function MarketingPage() {
     let cancelled = false
     const timer = setTimeout(async () => {
       try {
-        const blob = photo
-          ? await composePhoto(photo, format, brandName)
-          : await composePicture(design.thumbnail!, format, brandName, background, null)
+        const { blob, uncut } = await renderChoice({ thumbnail: design.thumbnail, photo, photoAi, modelBg, background, format, brand: brandName, sceneUrl: null })
         if (cancelled) return
         const url = URL.createObjectURL(blob)
         if (madeUrl.current) URL.revokeObjectURL(madeUrl.current)
         madeUrl.current = url
-        setMade({ url, key: choiceKey })
+        setMade({ url, key: choiceKey, uncut })
       } catch { /* the Preview button shows the error */ }
     }, 250)
     return () => { cancelled = true; clearTimeout(timer) }
-  }, [design, photo, format, background, scene, brandName, choiceKey])
+  }, [design, photo, photoAi, modelBg, format, background, scene, brandName, choiceKey])
 
   async function showPreview() {
     setBusy(true)
@@ -144,7 +175,7 @@ export default function MarketingPage() {
       if (file) {
         if (madeUrl.current) URL.revokeObjectURL(madeUrl.current)
         madeUrl.current = URL.createObjectURL(file)
-        setMade({ url: madeUrl.current, key: choiceKey })
+        setMade({ url: madeUrl.current, key: choiceKey, uncut: false })
       }
     } catch {
       toast.error('Could not make the preview. Please try again.')
@@ -170,6 +201,7 @@ export default function MarketingPage() {
       if (!result.ok) { toast.error(result.message); return }
       setPhoto(result.url)
       setPhotoAi(true)
+      setModelBg('original')
     } finally {
       setBusy(false)
     }
@@ -200,26 +232,31 @@ export default function MarketingPage() {
           {design && caption && (
             <Card className="flex flex-col gap-3 p-4">
               <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm text-text-muted">Picture size</span>
                 {(Object.keys(FORMATS) as Format[]).map(f => (
-                  <button key={f} type="button" onClick={() => setFormat(f)}
+                  <button key={f} type="button" onClick={() => setFormat(f)} aria-pressed={format === f}
                     className={`min-h-[44px] rounded-full border px-4 text-sm ${format === f ? 'border-accent bg-accent-soft' : 'border-border bg-surface'}`}>
                     {FORMATS[f].label}
                   </button>
                 ))}
               </div>
-              {photo ? (
+              {photo && !photoAi ? (
                 <p className="rounded-xl bg-surface-muted p-3 text-sm text-text-muted">
-                  {photoAi ? 'The AI picture' : 'Your photo'} is used as it is, with its own background. To choose a background, tap “Use the design picture instead” below.
+                  Your photo is used as it is, with its own background. To choose a background, tap “Use the design picture instead” below.
                 </p>
               ) : (
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm text-text-muted">Background</span>
-                  {(Object.keys(BACKGROUNDS) as Background[]).map(b => (
-                    <button key={b} type="button" onClick={() => setBackground(b)} aria-pressed={background === b}
-                      className={`min-h-[44px] rounded-full border px-4 text-sm ${background === b ? 'border-accent bg-accent-soft' : 'border-border bg-surface'}`}>
-                      {BACKGROUNDS[b].label}
-                    </button>
-                  ))}
+                  {([...(aiPicture ? [['original', 'Original']] : []), ...(Object.keys(BACKGROUNDS) as Background[]).map(b => [b, BACKGROUNDS[b].label])] as [ModelBackground, string][]).map(([b, label]) => {
+                    const active = (aiPicture ? modelBg : background) === b
+                    return (
+                      <button key={b} type="button" aria-pressed={active}
+                        onClick={() => (aiPicture ? setModelBg(b) : setBackground(b as Background))}
+                        className={`min-h-[44px] rounded-full border px-4 text-sm ${active ? 'border-accent bg-accent-soft' : 'border-border bg-surface'}`}>
+                        {label}
+                      </button>
+                    )
+                  })}
                 </div>
               )}
               <div className="flex flex-col gap-2 rounded-xl border border-border p-3">
@@ -236,13 +273,13 @@ export default function MarketingPage() {
                   }} />
                 <div className="flex flex-wrap items-center gap-2">
                   <Button type="button" variant="outline" onClick={() => photoInput.current?.click()}><Camera size={16} /> {photo ? 'Choose another photo' : 'Use my own photo'}</Button>
-                  {photo && <Button type="button" variant="ghost" onClick={() => { setPhoto(null); setPhotoAi(false) }}><X size={16} /> Use the design picture instead</Button>}
+                  {photo && <Button type="button" variant="ghost" onClick={() => { setPhoto(null); setPhotoAi(false); setModelBg('original') }}><X size={16} /> Use the design picture instead</Button>}
                 </div>
                 {photo && <img src={photo} alt="Your chosen photo" className="max-h-48 w-auto self-start rounded-xl border border-border" />}
               </div>
               {AI_BACKGROUND_ENABLED && !photo && (
                 <label className="flex flex-col gap-1 text-sm text-text-muted">
-                  AI background (the shirt itself is never redrawn; the scene is labelled AI-made)
+                  AI background (the shirt itself is never redrawn)
                   <select className="h-11 rounded-xl border border-border bg-surface px-3 text-base text-text" value={scene}
                     onChange={e => setScene(e.target.value as SceneId | '')}>
                     <option value="">None: use the background above</option>
@@ -303,6 +340,7 @@ export default function MarketingPage() {
                 <div className="flex flex-col gap-2">
                   <img src={preview} alt="Preview of the picture that will be shared" className="w-full max-w-sm self-start rounded-xl border border-border" />
                   <p className="text-sm text-text-muted">Preview: this is exactly the picture that will be shared or saved.</p>
+                  {made?.uncut && <p className="text-sm text-danger">{UNCUT_MESSAGE}</p>}
                 </div>
               )}
               <p className="text-sm text-text-muted">
