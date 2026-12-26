@@ -117,6 +117,26 @@ export default function MarketingPage() {
     }
   }
 
+  // The picture follows every choice at once (built-in backgrounds are made on this device, so it is instant).
+  // An AI scene needs the network and one of the free AI requests, so that one waits for the Preview button.
+  useEffect(() => {
+    if (!design || scene || (!photo && !design.thumbnail)) return
+    let cancelled = false
+    const timer = setTimeout(async () => {
+      try {
+        const blob = photo
+          ? await composePhoto(photo, format, brandName)
+          : await composePicture(design.thumbnail!, format, brandName, background, null)
+        if (cancelled) return
+        const url = URL.createObjectURL(blob)
+        if (madeUrl.current) URL.revokeObjectURL(madeUrl.current)
+        madeUrl.current = url
+        setMade({ url, key: choiceKey })
+      } catch { /* the Preview button shows the error */ }
+    }, 250)
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [design, photo, format, background, scene, brandName, choiceKey])
+
   async function showPreview() {
     setBusy(true)
     try {
@@ -187,15 +207,21 @@ export default function MarketingPage() {
                   </button>
                 ))}
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm text-text-muted">Background</span>
-                {(Object.keys(BACKGROUNDS) as Background[]).map(b => (
-                  <button key={b} type="button" onClick={() => setBackground(b)}
-                    className={`min-h-[44px] rounded-full border px-4 text-sm ${background === b ? 'border-accent bg-accent-soft' : 'border-border bg-surface'}`}>
-                    {BACKGROUNDS[b].label}
-                  </button>
-                ))}
-              </div>
+              {photo ? (
+                <p className="rounded-xl bg-surface-muted p-3 text-sm text-text-muted">
+                  {photoAi ? 'The AI picture' : 'Your photo'} is used as it is, with its own background. To choose a background, tap “Use the design picture instead” below.
+                </p>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm text-text-muted">Background</span>
+                  {(Object.keys(BACKGROUNDS) as Background[]).map(b => (
+                    <button key={b} type="button" onClick={() => setBackground(b)} aria-pressed={background === b}
+                      className={`min-h-[44px] rounded-full border px-4 text-sm ${background === b ? 'border-accent bg-accent-soft' : 'border-border bg-surface'}`}>
+                      {BACKGROUNDS[b].label}
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="flex flex-col gap-2 rounded-xl border border-border p-3">
                 <span className="text-sm font-medium text-text">Photo of the real shirt being worn</span>
                 <p className="text-sm text-text-muted">
