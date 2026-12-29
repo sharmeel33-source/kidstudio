@@ -25,7 +25,7 @@ create table if not exists public.account_log (
   id          bigint generated always as identity primary key,
   user_id     uuid not null,
   user_email  text,
-  action      text not null check (action in ('approved', 'declined', 'removed', 'existing')),
+  action      text not null check (action in ('approved', 'declined', 'removed', 'existing', 'client_on', 'client_off')),
   admin_id    uuid,
   admin_email text,
   at          timestamptz not null default now()
@@ -151,6 +151,25 @@ begin
 end;
 $$;
 
+-- mark or unmark an approved account as the client
+create or replace function public.admin_set_client(p_user uuid, p_client boolean, p_admin uuid, p_admin_email text)
+returns boolean language plpgsql security definer set search_path = '' as $$
+declare
+  who text;
+begin
+  select email into who from auth.users where id = p_user;
+  update public.account_status set is_client = p_client
+   where user_id = p_user and status = 'approved' and is_client is distinct from p_client;
+  if not found then
+    if exists (select 1 from public.account_status where user_id = p_user and status = 'approved') then return false; end if;
+    raise exception 'Only an approved account can be the client';
+  end if;
+  insert into public.account_log (user_id, user_email, action, admin_id, admin_email)
+  values (p_user, who, case when p_client then 'client_on' else 'client_off' end, p_admin, p_admin_email);
+  return true;
+end;
+$$;
+
 -- "email the admin about this request" is claimed once; at most 20 such emails a day
 create or replace function public.claim_request_email(p_user uuid)
 returns boolean language plpgsql security definer set search_path = '' as $$
@@ -164,10 +183,10 @@ begin
 end;
 $$;
 
-revoke all on function public.admin_list_accounts(), public.admin_decide(uuid, text, uuid, text), public.claim_request_email(uuid)
-  from public, anon, authenticated;
-grant execute on function public.admin_list_accounts(), public.admin_decide(uuid, text, uuid, text), public.claim_request_email(uuid)
-  to service_role;
+revoke all on function public.admin_list_accounts(), public.admin_decide(uuid, text, uuid, text),
+  public.admin_set_client(uuid, boolean, uuid, text), public.claim_request_email(uuid) from public, anon, authenticated;
+grant execute on function public.admin_list_accounts(), public.admin_decide(uuid, text, uuid, text),
+  public.admin_set_client(uuid, boolean, uuid, text), public.claim_request_email(uuid) to service_role;
 
 -- 7. AI limits: a daily limit for everyone, with part of the total kept for the client
 -- "attempts" is never given back, so requests that fail cannot be repeated for ever.
@@ -198,7 +217,10 @@ begin
    where u.day = today;
   my_limit := case when account.is_client then p_client_limit else p_user_limit end;
   pool := p_total_limit - everyone;
-  if not account.is_client then pool := least(pool, p_total_limit - p_client_reserve - others); end if;
+  -- part of the total is held back only once there IS an approved client
+  if not account.is_client and exists (select 1 from account_status c where c.is_client and c.status = 'approved') then
+    pool := least(pool, p_total_limit - p_client_reserve - others);
+  end if;
   if not p_take then return greatest(0, least(my_limit - mine, pool)); end if;
   if mine >= my_limit or pool <= 0 or tries >= my_limit * 3 then return -1; end if;
   insert into ai_usage (user_id, day, requests, attempts) values (p_user, today, 1, 1)

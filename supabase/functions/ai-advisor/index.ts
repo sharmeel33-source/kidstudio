@@ -730,9 +730,12 @@ async function sha256(text: string): Promise<string> {
 }
 
 function secretKey(): string {
-  const keys = Deno.env.get('SUPABASE_SECRET_KEYS')
-  const current = keys ? JSON.parse(keys).default : undefined
-  return current ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
+  const all = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}')
+  // SECRET_KEY_NAME chooses another of the project's secret keys, so one can be replaced without a gap
+  const wanted = Deno.env.get('SECRET_KEY_NAME') || 'default'
+  const name = all[wanted] ? wanted : 'default'
+  console.log(`database key in use: ${all[name] ? name : 'legacy service_role'}`) // the name only, never the key
+  return all[name] ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 }
 
 /** Error text for the logs: short, with any long key-like or picture-like run removed. */

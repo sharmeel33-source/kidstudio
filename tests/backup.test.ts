@@ -1,64 +1,113 @@
 // @vitest-environment node
 /** The backup script against a stand-in for Supabase's web API. */
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { addUser, AS_LIVE, createDatabase, sql } from './db'
+// @ts-expect-error plain JavaScript script
+import { check, parseCsv } from '../scripts/check-backup.mjs'
 // @ts-expect-error plain JavaScript script
 import { backup, cleanPaste, insideRepo, keyProblem, readOnly } from '../scripts/backup-supabase.mjs'
 
-const rows = Array.from({ length: 1500 }, (_, i) => ({ id: i }))
 const methods: string[] = []
+let broken = ''
 
-async function fakeSupabase(input: string | URL | Request, init: RequestInit = {}) {
+async function fakeStorage(input: string | URL | Request, init: RequestInit = {}) {
   const url = new URL(input instanceof Request ? input.url : input)
-  const method = init.method ?? 'GET'
-  methods.push(`${method} ${url.pathname}`)
-  if (url.pathname.startsWith('/rest/v1/')) {
-    const table = url.pathname.split('/').pop()!
-    if (table === 'account_status') return Response.json({ code: 'PGRST205', message: 'no table' }, { status: 404 })
-    const all = table === 'designs' ? rows : [{ id: 1 }]
-    const from = Number(url.searchParams.get('offset') ?? 0)
-    const page = all.slice(from, from + Number(url.searchParams.get('limit') ?? 1000))
-    return Response.json(page, { headers: { 'content-range': `${from}-${from + page.length - 1}/${all.length}` } })
-  }
-  if (url.pathname === '/auth/v1/admin/users') return Response.json({ users: [{ id: 'u1', email: 'a@example.com' }], aud: 'x' })
+  methods.push(`${init.method ?? 'GET'} ${url.pathname}`)
   if (url.pathname.startsWith('/storage/v1/object/list/')) {
+    if (url.pathname.endsWith(broken)) return Response.json({ message: 'permission denied' }, { status: 403 })
     const { prefix } = JSON.parse(String(init.body))
-    return Response.json(prefix === '' ? [{ name: 'u1', id: null }] : [{ name: 'a.jpg', id: 'f1', metadata: { size: 5 } }])
+    return Response.json(prefix === '' ? [{ name: 'u1', id: null }]
+      : [{ name: 'a.jpg', id: 'f1', metadata: { size: 5 } }, { name: 'b.jpg', id: 'f2', metadata: { size: 5 } }])
   }
-  if (url.pathname.startsWith('/storage/v1/object/')) return new Response('12345')
-  return new Response('unexpected', { status: 500 })
+  if (url.pathname.endsWith('/fabrics/u1/b.jpg')) return Response.json({ message: 'gone' }, { status: 404 })
+  return new Response('12345')
 }
+const run = (folder: string) => backup({ url: 'https://x.supabase.co', key: 'sb_secret_do_not_save', folder, fetcher: fakeStorage, log: () => {} })
+const temp = () => mkdtempSync(path.join(tmpdir(), 'kidstudio-backup-'))
 
-describe('backup script', () => {
-  it('saves every table, account and file, reading only', async () => {
-    const folder = mkdtempSync(path.join(tmpdir(), 'kidstudio-backup-'))
-    const lines: string[] = []
-    const manifest = await backup({ url: 'https://x.supabase.co', key: 'sb_secret_do_not_save', folder, fetcher: fakeSupabase, log: (l: string) => lines.push(l) })
-    expect(manifest.tables.designs).toBe(1500)
-    expect(manifest.tables).not.toHaveProperty('account_status')
-    expect(manifest.files.fabrics).toHaveLength(1)
+describe('the storage download', () => {
+  it('carries on after a failure and lists what is missing', async () => {
+    const folder = temp()
+    broken = 'nothing'
+    const one = await run(folder)
+    expect(one.saved).toEqual({ fabrics: 1, logos: 2 })
+    expect(one.missing).toEqual([expect.stringContaining('fabrics/u1/b.jpg')])
+    broken = 'fabrics'
+    const two = await run(folder)
+    expect(two.saved).toEqual({ logos: 2 })
+    expect(two.missing).toEqual([expect.stringContaining('bucket fabrics')])
     expect(readFileSync(path.join(folder, 'storage', 'logos', 'u1', 'a.jpg'), 'utf8')).toBe('12345')
-    const saved = lines.join() + readFileSync(path.join(folder, 'manifest.json'), 'utf8') + readFileSync(path.join(folder, 'accounts.json'), 'utf8')
-    expect(saved).not.toContain('do_not_save')
-    expect(methods.filter(m => !m.startsWith('GET') && !m.startsWith('HEAD') && !m.startsWith('POST /storage/v1/object/list/'))).toEqual([])
+    expect(methods.every(m => /^GET \/storage|^POST \/storage\/v1\/object\/list\//.test(m))).toBe(true)
     rmSync(folder, { recursive: true, force: true })
-  })
-
-  it('blocks anything that could change data', () => {
-    const guarded = readOnly(() => 'sent')
-    for (const method of ['POST', 'PATCH', 'PUT', 'DELETE']) {
-      expect(() => guarded('https://x.supabase.co/rest/v1/designs', { method })).toThrow(/Blocked/)
-    }
-    expect(() => guarded('https://x.supabase.co/storage/v1/object/fabrics', { method: 'DELETE' })).toThrow(/Blocked/)
   })
 
   it('leaves no folder behind when the key is refused', async () => {
     const folder = path.join(tmpdir(), `kidstudio-refused-${process.pid}`)
     const refuse = async () => Response.json({ message: 'Invalid API key' }, { status: 401 })
-    await expect(backup({ url: 'https://x.supabase.co', key: 'sb_secret_x', folder, fetcher: refuse, log: () => {} })).rejects.toThrow(/Invalid API key/)
+    const result = await backup({ url: 'https://x.supabase.co', key: 'sb_secret_x', folder, fetcher: refuse, log: () => {} })
+    expect(result.missing).toHaveLength(2)
     expect(existsSync(folder)).toBe(false)
+  })
+})
+
+/** The file the SQL Editor would download for this query result. */
+const csv = (rows: Record<string, unknown>[]) => [Object.keys(rows[0]).join(','),
+  ...rows.map(r => Object.values(r).map(v => `"${String(v).replaceAll('"', '""')}"`).join(','))].join('\n')
+
+describe.each(['before approval.sql', 'after approval.sql'])('the table export and its check, %s', when => {
+  const after = when.startsWith('after')
+
+  it('saves every table without passwords or tokens, and says COMPLETE only when all is there', async () => {
+    const db = await createDatabase(AS_LIVE, { automaticGrants: false })
+    const user = await addUser(db, 'a@example.com')
+    // a value too large for one piece of XML, with characters XML and CSV care about
+    const long = 'é<&>",\n'.repeat(2_000_000)
+    await db.query(`insert into public.fabrics (user_id, name, storage_path) values ($1, $2, $3)`, [user, long, `${user}/a.jpg`])
+    await db.query(`insert into storage.objects (bucket_id, name, metadata) values ('fabrics', $1, '{"size": 5}')`, [`${user}/a.jpg`])
+    if (after) await db.exec(sql('approval.sql'))
+    const exported = (await db.query<Record<string, unknown>>(readFileSync('scripts/export-tables.sql', 'utf8'))).rows
+    const names = exported.map(r => r.table_name)
+    expect(names.includes('account_status')).toBe(after)
+
+    const folder = temp()
+    const file = path.join(folder, 'Supabase Snippet.csv')
+    writeFileSync(file, csv(exported))
+    expect(parseCsv(csv(exported))).toHaveLength(exported.length)
+    const quiet = () => {}
+    expect((await check(folder, quiet)).problems).toEqual([expect.stringContaining('not downloaded')])
+
+    mkdirSync(path.join(folder, 'storage', 'fabrics', user), { recursive: true })
+    writeFileSync(path.join(folder, 'storage', 'fabrics', user, 'a.jpg'), '12345')
+    expect((await check(folder, quiet)).status).toBe('COMPLETE')
+    expect(JSON.parse(readFileSync(path.join(folder, 'tables', 'fabrics.json'), 'utf8'))[0].name).toBe(long)
+    const accounts = readFileSync(path.join(folder, 'tables', '_accounts.json'), 'utf8')
+    expect(accounts).toContain('a@example.com')
+    expect(accounts).not.toMatch(/SECRET|password|token/i)
+
+    // a file cut short, a table left out, a wrong file size
+    writeFileSync(file, csv(exported.map(r => r.table_name === 'fabrics' ? { ...r, rows_base64: String(r.rows_base64).slice(0, 500) } : r)))
+    expect((await check(folder, quiet)).status).toBe('INCOMPLETE')
+    writeFileSync(file, csv(exported.filter(r => r.table_name !== 'designs')))
+    expect((await check(folder, quiet)).status).toBe('INCOMPLETE')
+    writeFileSync(file, csv(exported))
+    writeFileSync(path.join(folder, 'storage', 'fabrics', user, 'a.jpg'), '123')
+    expect((await check(folder, quiet)).status).toBe('INCOMPLETE')
+    rmSync(folder, { recursive: true, force: true })
+  }, 120_000)
+})
+
+describe('the scripts’ guards', () => {
+  it('blocks anything but listing and downloading', () => {
+    const guarded = readOnly(() => 'sent')
+    for (const method of ['POST', 'PATCH', 'PUT', 'DELETE']) {
+      expect(() => guarded('https://x.supabase.co/storage/v1/object/fabrics', { method })).toThrow(/Blocked/)
+    }
+    for (const address of ['/rest/v1/designs', '/auth/v1/admin/users']) {
+      expect(() => guarded(`https://x.supabase.co${address}`)).toThrow(/Blocked/)
+    }
   })
 
   it('cleans what a paste carries along', () => {

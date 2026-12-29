@@ -30,7 +30,7 @@ Anyone may sign up with their email (a 6-digit code, no password). A new account
 | Limit | Default |
 |---|---|
 | AI requests per account per day | 20 (client account 100) |
-| AI requests per day, everyone together | 100, of which 40 are kept for the client |
+| AI requests per day, everyone together | 100 (once a client is marked on the Admin page, 40 are kept for them) |
 | Files per account | 30 added in 24 hours, 200 kept in all (client 200 and 5000) |
 | File size | 10 MB, pictures only |
 

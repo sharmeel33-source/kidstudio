@@ -5,6 +5,7 @@
  *           (first time for a pending account) an email to the admin
  *   list    admin: every account and the log
  *   decide  admin: approve, decline or remove access, and email the person
+ *   client  admin: mark an approved account as the client, or unmark it
  *
  * Who the admin is comes from the secret ADMIN_EMAIL only. The app cannot set it,
  * and a link in an email changes nothing: every decision needs a signed-in admin.
@@ -34,9 +35,12 @@ function corsFor(request: Request): Record<string, string> {
 }
 
 function secretKey(): string {
-  const keys = Deno.env.get('SUPABASE_SECRET_KEYS')
-  const current = keys ? JSON.parse(keys).default : undefined
-  return current ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
+  const all = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}')
+  // SECRET_KEY_NAME chooses another of the project's secret keys, so one can be replaced without a gap
+  const wanted = Deno.env.get('SECRET_KEY_NAME') || 'default'
+  const name = all[wanted] ? wanted : 'default'
+  console.log(`database key in use: ${all[name] ? name : 'legacy service_role'}`) // the name only, never the key
+  return all[name] ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 }
 
 /** The body as text, stopping as soon as it is larger than allowed. */
@@ -121,7 +125,7 @@ async function handle(request: Request, reply: (body: object, status?: number) =
 
   const text = await readLimited(request, MAX_BODY_BYTES)
   if (text === null) return reply({ ok: false, code: 'too_large' }, 413)
-  let body: { action?: unknown; userId?: unknown; decision?: unknown }
+  let body: { action?: unknown; userId?: unknown; decision?: unknown; isClient?: unknown }
   try { body = JSON.parse(text || '{}') ?? {} } catch { return reply({ ok: false, code: 'failed' }, 400) }
 
   const admin = isAdmin(user, token)
@@ -151,13 +155,21 @@ async function handle(request: Request, reply: (body: object, status?: number) =
     return reply({ ok: true, status, isAdmin: admin, ...(admin && { pending }) })
   }
 
-  if (body.action !== 'list' && body.action !== 'decide') return reply({ ok: false, code: 'failed' }, 400)
+  if (body.action !== 'list' && body.action !== 'decide' && body.action !== 'client') return reply({ ok: false, code: 'failed' }, 400)
   if (!admin) return reply({ ok: false, code: 'not_admin' }, 403)
 
   if (body.action === 'list') {
     const log = await db.from('account_log').select('user_email, action, admin_email, at').order('at', { ascending: false }).limit(100)
     if (log.error) throw new Error(`account_log: ${log.error.message}`)
     return reply({ ok: true, accounts: (await accounts()).filter(a => a.user_id !== user.id), log: log.data })
+  }
+
+  if (body.action === 'client') {
+    const { userId, isClient } = body
+    if (typeof userId !== 'string' || !UUID.test(userId) || typeof isClient !== 'boolean') return reply({ ok: false, code: 'failed' }, 400)
+    const set = await db.rpc('admin_set_client', { p_user: userId, p_client: isClient, p_admin: user.id, p_admin_email: user.email })
+    if (set.error) return reply({ ok: false, code: 'refused', message: set.error.message }, 409)
+    return reply({ ok: true, changed: set.data })
   }
 
   const { userId, decision } = body

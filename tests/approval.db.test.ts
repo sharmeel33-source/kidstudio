@@ -136,6 +136,7 @@ describe.each(['pending', 'declined', 'member'] as const)('a %s account trying t
     ['delete its status row', `delete from public.account_status where user_id = $1`],
     ['write the log', `insert into public.account_log (user_id, action) values ($1, 'approved')`],
     ['read the log', `select * from public.account_log where user_id = $1`],
+    ['mark itself client by function', `select public.admin_set_client($1, true, gen_random_uuid(), 'me@example.com')`],
     ['call the decision function', `select public.admin_decide($1, 'approve', gen_random_uuid(), 'me@example.com')`],
     ['list all accounts', `select * from public.admin_list_accounts() where user_id = $1`],
     ['use up the request emails', `select public.claim_request_email($1)`],
@@ -246,6 +247,16 @@ describe('AI limits in the database', () => {
     expect(await take(others[3], false)).toBe(0)
     expect(await take(ids.client, false)).toBe(40)
     expect(await take(ids.client)).toBeGreaterThanOrEqual(0)
+  })
+
+  it('holds nothing back until a client is marked', async () => {
+    await db.exec('delete from public.ai_usage')
+    await db.query('update public.account_status set is_client = false')
+    expect((await as<{ r: number }>(db, 'service_role', null,
+      'select public.ai_take_usage_limited($1, 100, 100, 100, 40, false) as r', [ids.member])).rows[0].r).toBe(100)
+    await db.query('update public.account_status set is_client = true where user_id = $1', [ids.client])
+    expect((await as<{ r: number }>(db, 'service_role', null,
+      'select public.ai_take_usage_limited($1, 100, 100, 100, 40, false) as r', [ids.member])).rows[0].r).toBe(60)
   })
 
   it('stops someone repeating failed, refunded requests for ever', async () => {

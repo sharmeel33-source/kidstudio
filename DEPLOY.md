@@ -72,17 +72,19 @@ Authentication > URL Configuration: Site URL = your Workers address. Add it to R
   If emails ever stop arriving: check Brevo's daily sending limit and the sender address first, then Supabase > Authentication > Rate Limits.
 - The sign-in email templates ("Magic Link" and "Confirm signup") must both hold the code, `{{ .Token }}`, and no link: the text is in `supabase/email-template.html`.
 
-## 7. Account approval (do these in this order)
-1. **Back up first:** `node scripts/backup-supabase.mjs` (in PowerShell). Check that the folder has `manifest.json`.
-2. Read-only checks: paste `supabase/security-check.sql` in the SQL Editor. Run only the steps of
-   `security-hardening-2026-12-24.sql` that show `false`.
-3. SQL Editor: paste all of `supabase/approval.sql` and run it, then `supabase/approval-check.sql`.
-   Mark the client: `update public.account_status set is_client = true where user_id = (select id from auth.users where email = 'CLIENT-EMAIL');`
-4. Brevo: make an API key (SMTP & API > API keys). It is a different thing from the SMTP password.
-5. Edge Functions > Secrets: `ADMIN_EMAIL` (the address you sign in with), `BREVO_API_KEY`, `MAIL_FROM` (a sender verified in Brevo).
-6. Edge Functions: create `accounts` from `supabase/functions/accounts/index.ts`, "Verify JWT" off (the function checks
-   the sign-in itself). Then paste the new `ai-advisor/index.ts` over the old one. Keep a copy of the old code first.
-7. Deploy the website (merge to `main`).
+## 7. Account approval (in this order)
+1. **Back up first.** Make a folder outside the repo. SQL Editor: run `scripts/export-tables.sql`, then
+   Export > Download CSV into that folder. `node scripts/backup-supabase.mjs <folder>` for the pictures,
+   then `node scripts/check-backup.mjs <folder>`. Go on only when it says `COMPLETE`.
+2. SQL Editor: run `supabase/security-check.sql`; for any `false`, run that step of `security-hardening-2026-12-24.sql`.
+3. SQL Editor: run `supabase/approval.sql`, then `supabase/approval-check.sql` (all `true`).
+4. Brevo: make an API key. Supabase > Project Settings > API Keys: make a secret key named `kidstudio_functions`.
+5. Edge Functions > Secrets: `ADMIN_EMAIL`, `BREVO_API_KEY`, `MAIL_FROM`, `SECRET_KEY_NAME` = `kidstudio_functions`.
+6. Create the `accounts` function ("Verify JWT" off) and paste the new `ai-advisor` over the old one.
+7. Use an AI button, then check the function's log says `database key in use: kidstudio_functions`.
+   Only then delete the old secret key.
+8. Deploy the website (merge to `main`).
 
+Existing accounts stay approved. Mark the client later with the **Client** switch on the Admin page.
 To undo the database rules: `supabase/approval-rollback.sql` (turn off new sign-ups first).
 The per-user AI limit is now always on; `AI_OWNER_DAILY_LIMIT` is no longer used.

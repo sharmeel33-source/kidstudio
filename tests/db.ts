@@ -10,7 +10,8 @@ const STAND_IN = `
 create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
 create schema auth;
 create table auth.users (id uuid primary key default gen_random_uuid(), email text,
-  raw_user_meta_data jsonb default '{}', email_confirmed_at timestamptz default now(), created_at timestamptz default now());
+  raw_user_meta_data jsonb default '{}', email_confirmed_at timestamptz default now(), created_at timestamptz default now(),
+  encrypted_password text default 'SECRET-HASH', confirmation_token text default 'SECRET-TOKEN');
 create function auth.uid() returns uuid language sql stable as
   $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 create schema storage;
@@ -24,6 +25,10 @@ create function storage.foldername(name text) returns text[] language sql immuta
 grant usage on schema public, auth, storage to anon, authenticated, service_role;
 grant execute on function auth.uid() to anon, authenticated, service_role;
 grant all on all tables in schema storage to anon, authenticated, service_role;
+`
+
+/** Some projects grant these on every new table. The live one does not give the secret key's role that. */
+const AUTOMATIC_GRANTS = `
 -- what Supabase grants by default on new tables and functions in public
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
@@ -39,9 +44,13 @@ export const BEFORE_APPROVAL = [
 
 export const sql = (file: string) => readFileSync(new URL(`../supabase/${file}`, import.meta.url), 'utf8')
 
-export async function createDatabase(files: string[] = BEFORE_APPROVAL) {
+/** What was run live: everything except fix-grants.sql. */
+export const AS_LIVE = BEFORE_APPROVAL.filter(f => f !== 'fix-grants.sql')
+
+export async function createDatabase(files: string[] = BEFORE_APPROVAL, { automaticGrants = true } = {}) {
   const db = new PGlite()
   await db.exec(STAND_IN)
+  if (automaticGrants) await db.exec(AUTOMATIC_GRANTS)
   for (const file of files) {
     try {
       await db.exec(sql(file))

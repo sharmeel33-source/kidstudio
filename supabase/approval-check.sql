@@ -17,7 +17,7 @@ union all select 'the app cannot read or write the log',
     or has_table_privilege('anon', 'public.account_log', 'select, insert, update, delete'))
 union all select 'admin and limit functions are server-only',
   not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'public' and p.proname in ('admin_list_accounts', 'admin_decide', 'claim_request_email',
+    where n.nspname = 'public' and p.proname in ('admin_list_accounts', 'admin_decide', 'admin_set_client', 'claim_request_email',
       'ai_take_usage_limited', 'ai_take_usage', 'ai_refund_usage', 'ai_usage_left', 'new_account_is_pending')
     and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute')))
 union all select 'new sign-ups will be pending',

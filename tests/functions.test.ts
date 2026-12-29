@@ -1,7 +1,7 @@
 // @vitest-environment node
 /** Direct calls to the two Edge Functions, with every kind of account. */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { addUser, as, createDatabase, sql } from './db'
+import { addUser, as, AS_LIVE, createDatabase, sql } from './db'
 import { fakeClient, loadFunction, signIn, state, type Session } from './edge'
 
 vi.mock('npm:@supabase/supabase-js@2', () => ({ createClient: () => fakeClient() }))
@@ -39,7 +39,8 @@ const statusOf = async (id: string) =>
   (await state.db.query<{ status: string }>('select status from public.account_status where user_id = $1', [id])).rows[0].status
 
 beforeAll(async () => {
-  state.db = await createDatabase()
+  // as live: the secret key's role gets only what a SQL file grants it by name
+  state.db = await createDatabase(AS_LIVE, { automaticGrants: false })
   const make = async (who: Who) => {
     people[who] = { id: await addUser(state.db, `${who}@example.com`), email: `${who}@example.com` }
     tokens[who] = signIn(people[who])
@@ -143,6 +144,31 @@ describe('the AI function', () => {
   })
 })
 
+describe('the grants the server code relies on, without any automatic ones', () => {
+  it('has them for the new tables and the AI cache', async () => {
+    const can = async (table: string, what: string) => (await state.db.query<{ ok: boolean }>(
+      'select has_table_privilege($1, $2, $3) as ok', ['service_role', `public.${table}`, what])).rows[0].ok
+    for (const [table, list] of [['account_status', ['SELECT', 'UPDATE']], ['account_log', ['SELECT']],
+      ['ai_cache', ['SELECT', 'INSERT', 'UPDATE']]] as const) {
+      for (const what of list) expect(await can(table, what), `${table} ${what}`).toBe(true)
+    }
+    expect(await can('fabrics', 'SELECT')).toBe(false) // the server code never needs it
+  })
+
+  it('uses the secret key chosen by name, and logs only the name', async () => {
+    Object.assign(state.env, { SUPABASE_SECRET_KEYS: '{"default":"sb_secret_old","second":"sb_secret_new"}', SECRET_KEY_NAME: 'second' })
+    for (const call of [ai, accounts]) {
+      vi.mocked(console.log).mockClear()
+      await call(tokens.member, { action: call === ai ? 'usage' : 'me' })
+      const lines = vi.mocked(console.log).mock.calls.join()
+      expect(lines).toContain('database key in use: second')
+      expect(lines).not.toContain('sb_secret_')
+    }
+    delete state.env.SUPABASE_SECRET_KEYS
+    delete state.env.SECRET_KEY_NAME
+  })
+})
+
 describe('the accounts function', () => {
   const approvePending = () => ({ action: 'decide', userId: people.pending.id, decision: 'approve' })
 
@@ -216,6 +242,19 @@ describe('the accounts function', () => {
     expect(log.map((e: { action: string }) => e.action)).toEqual(['removed', 'approved', 'declined'])
     expect(log[0].admin_email).toBe('admin@example.com')
     expect(log[0].at).toBeTruthy()
+  })
+
+  it('lets only the admin switch the client on, for approved accounts, and logs it', async () => {
+    const set = (token: string, id: string, isClient: boolean) => accounts(token, { action: 'client', userId: id, isClient })
+    for (const who of ['member', 'pending', 'declined'] as const) expect((await set(tokens[who], people[who].id, true)).status).toBe(403)
+    expect((await set(tokens.admin, people.declined.id, true)).status).toBe(409)
+    expect((await set(tokens.admin, people.member.id, true)).data).toEqual({ ok: true, changed: true })
+    expect((await set(tokens.admin, people.member.id, true)).data).toEqual({ ok: true, changed: false })
+    expect((await ai(tokens.member, { action: 'usage' })).data.limit).toBe(100)
+    expect((await set(tokens.admin, people.member.id, false)).data.changed).toBe(true)
+    expect((await ai(tokens.member, { action: 'usage' })).data.limit).toBe(20)
+    const log = (await accounts(tokens.admin, { action: 'list' })).data.log.map((e: { action: string }) => e.action)
+    expect(log.slice(0, 2)).toEqual(['client_off', 'client_on'])
   })
 
   it('refuses nonsense and the admin’s own account', async () => {
