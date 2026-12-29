@@ -290,7 +290,7 @@ export default function MarketingPage() {
                 <div className="flex flex-col gap-2 rounded-xl border border-border p-3">
                   <span className="text-sm font-medium text-text">AI model picture</span>
                   <p className="text-sm text-text-muted">
-                    The AI draws a child wearing your design and its fabric (Google first, then Cloudflare if Google has no free allowance left). It is an AI picture, not a photo of the real shirt. The shirt may differ in small details, so look closely before you use it. A new age or backdrop makes a new picture (each uses a little of the free daily allowance).
+                    Cloudflare’s AI draws a child wearing your design and its fabric. Photos that show a person are refused. It is an AI picture, not a photo of the real shirt. The shirt may differ in small details, so look closely before you use it. A new age or backdrop makes a new picture (each uses a little of the free daily allowance).
                   </p>
                   <div className="flex flex-wrap items-end gap-2">
                     <label className="flex flex-col gap-1 text-sm text-text-muted">

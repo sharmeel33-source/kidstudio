@@ -181,7 +181,7 @@ export default function ColourAdvisor({
 
       <p className="text-xs text-text-muted">
         Suggestions only, and they can be wrong. Your fabric{logo ? ' and logo pictures are' : ' picture is'} sent
-        to Google’s or Cloudflare’s AI. These are screen colours, not button, thread or ink codes: match them
+        to Cloudflare’s AI. These are screen colours, not button, thread or ink codes: match them
         against real samples.
       </p>
 

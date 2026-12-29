@@ -153,9 +153,8 @@ export default function ChartPhotoDialog({ chart, onApply, onClose }: Props) {
         {step === 'consent' && (
           <>
             <p className="text-sm text-text">
-              Everything inside your crop is sent to Google’s AI (Gemini), or to Cloudflare’s AI if Google’s is busy.
-              That can include a supplier’s name, prices or phone numbers. On the free service Google may use it to
-              improve its products, and people there may see it. Cloudflare says it does not use it to train AI.
+              Everything inside your crop is sent to Cloudflare’s AI, which says it does not use it to train AI.
+              It can include a supplier’s name, prices or phone numbers.
             </p>
             <Button type="button" onClick={() => { giveChartConsent(); read() }}>OK, read the chart</Button>
             <Button type="button" variant="outline" onClick={() => setStep('crop')}>Back to the crop</Button>

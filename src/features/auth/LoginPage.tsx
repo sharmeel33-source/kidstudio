@@ -4,6 +4,7 @@ import { motion } from 'framer-motion'
 import { Mail, ArrowRight, MailCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/app/AuthProvider'
+import { pageAfterLogin } from '@/app/afterLogin'
 import { Button } from '@/components/ui/button'
 import Turnstile, { TURNSTILE_SITE_KEY } from './Turnstile'
 import {
@@ -69,7 +70,7 @@ export default function LoginPage() {
 
   // already signed in (or just signed in): go to the app
   useEffect(() => {
-    if (user) navigate('/', { replace: true })
+    if (user) navigate(pageAfterLogin(), { replace: true })
   }, [user, navigate])
 
   // tick once a second on the code step, for the "Resend code in N s" countdown
@@ -385,8 +386,15 @@ export default function LoginPage() {
             className="text-xs text-center mt-5 flex items-center justify-center gap-1.5"
           >
             <Mail size={12} />
-            A new account is created automatically on first sign-in.
+            New accounts need approval. You get an email when yours is decided.
           </p>
+        )}
+        {step === 'email' && (
+          // a full page load on purpose: the demo starts without the sign-in or database code
+          <a href="/demo" className="mt-3 flex min-h-11 items-center justify-center text-sm font-medium underline underline-offset-2"
+            style={{ color: 'var(--color-accent)', fontFamily: 'var(--font-sans)' }}>
+            View demo (no account needed)
+          </a>
         )}
         {step === 'email' && (
           <p
@@ -394,9 +402,9 @@ export default function LoginPage() {
             className="text-xs text-center mt-3 leading-relaxed"
           >
             <strong>About the AI helpers:</strong> they are optional and only run when you tap an AI button
-            and agree. They send the picture or design details you choose to Google (Gemini) and, as a
-            backup, Cloudflare. On Google’s free tier that content may be used to improve their products,
-            so do not use the AI on anything private. The AI helpers are not meant for use in the EU/EEA,
+            and agree. Pictures you choose go to Cloudflare’s AI, which says it does not train on them.
+            Design details in words may go to Google (Gemini), and on Google’s free tier may be used to
+            improve their products. Do not use the AI on anything private. The AI helpers are not meant for use in the EU/EEA,
             UK or Switzerland. By signing in you accept this.
           </p>
         )}

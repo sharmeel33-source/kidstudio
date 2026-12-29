@@ -1,7 +1,6 @@
 -- ═══════════════════════════════════════════════════════════════════════════
--- SECURITY HARDENING — PROPOSED, NOT YET RUN (written 24 Dec 2026).
+-- SECURITY HARDENING (written 24 Dec 2026). First run security-check.sql to see what is missing.
 -- Run by hand in the Supabase SQL Editor, in one go. Safe to run again.
--- Plain-English explanation of every step: supabase/security-hardening-explained.md
 -- Nothing here deletes a table, a policy, a bucket or any data.
 -- ═══════════════════════════════════════════════════════════════════════════
 
@@ -9,7 +8,11 @@
 -- (handle_new_user fires from auth.users; rls_auto_enable is an event trigger.
 --  A trigger does not need EXECUTE rights when it fires, only when it is created.)
 revoke all on function public.handle_new_user()  from public, anon, authenticated;
-revoke all on function public.rls_auto_enable()  from public, anon, authenticated;
+do $$ begin -- this one exists only on some projects
+  if to_regprocedure('public.rls_auto_enable()') is not null then
+    revoke all on function public.rls_auto_enable() from public, anon, authenticated;
+  end if;
+end $$;
 
 -- 2. set_updated_at gets a fixed search path ------------------------------------
 -- (its body only uses now(), which lives in pg_catalog and is always found)

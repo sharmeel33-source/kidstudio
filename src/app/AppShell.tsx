@@ -1,14 +1,32 @@
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { LogOut } from 'lucide-react'
+import { LogOut, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { useAuth } from './AuthProvider'
-import { navItems } from './navItems'
+import { navItems, type NavItem } from './navItems'
+import { useAccount } from '@/features/account/useAccount'
+
+/** The menu, with Admin (and how many requests wait) for the admin only. */
+function useMenu(): (NavItem & { badge?: number })[] {
+  const { isAdmin, pending } = useAccount()
+  return isAdmin ? [...navItems, { label: 'Admin', path: '/admin', icon: ShieldCheck, badge: pending }] : navItems
+}
+
+function Badge({ count, className }: { count?: number; className: string }) {
+  if (!count) return null
+  return (
+    <span className={cn('rounded-full px-1.5 min-w-4 text-[10px] leading-4 text-center text-white', className)}
+      style={{ backgroundColor: 'var(--color-danger)' }}>
+      {count}<span className="sr-only"> new requests</span>
+    </span>
+  )
+}
 
 /* ── Sidebar (desktop) ──────────────────────────────────────────────────── */
 function Sidebar() {
   const { user, signOut } = useAuth()
+  const menu = useMenu()
 
   async function handleSignOut() {
     try {
@@ -42,7 +60,7 @@ function Sidebar() {
 
       {/* Nav links */}
       <nav className="flex-1 px-3 py-4 flex flex-col gap-1">
-        {navItems.map(({ label, path, icon: Icon }) => (
+        {menu.map(({ label, path, icon: Icon, badge }) => (
           <NavLink
             key={path}
             to={path}
@@ -59,6 +77,7 @@ function Sidebar() {
           >
             <Icon size={18} strokeWidth={1.75} />
             {label}
+            <Badge count={badge} className="ml-auto" />
           </NavLink>
         ))}
       </nav>
@@ -105,6 +124,7 @@ function Sidebar() {
 
 /* ── Bottom nav (mobile) ────────────────────────────────────────────────── */
 function BottomNav() {
+  const menu = useMenu()
   return (
     <nav
       data-app-nav
@@ -116,14 +136,14 @@ function BottomNav() {
         height: '64px',
       }}
     >
-      {navItems.map(({ label, path, icon: Icon }) => (
+      {menu.map(({ label, path, icon: Icon, badge }) => (
         <NavLink
           key={path}
           to={path}
           end={path === '/'}
           className={({ isActive }) =>
             cn(
-              'flex flex-col items-center justify-center gap-1 min-h-[44px] px-0.5 py-1 rounded-xl transition-colors duration-150 flex-1',
+              'relative flex flex-col items-center justify-center gap-1 min-h-[44px] px-0.5 py-1 rounded-xl transition-colors duration-150 flex-1',
               isActive ? 'text-[var(--color-accent)]' : 'text-[var(--color-text-muted)]',
             )
           }
@@ -131,6 +151,7 @@ function BottomNav() {
           {({ isActive }) => (
             <>
               <Icon size={20} strokeWidth={isActive ? 2 : 1.75} />
+              <Badge count={badge} className="absolute top-0 right-0" />
               <span className="text-[10px] font-medium leading-none">{label}</span>
             </>
           )}

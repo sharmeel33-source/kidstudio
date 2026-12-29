@@ -66,7 +66,7 @@ export default function LogoUploadModal({ open, onClose, onUploaded }: LogoUploa
     setStep('uploading')
     try {
       const compressed = await imageCompression(file, {
-        maxSizeMB: 0.3, maxWidthOrHeight: 1200, useWebWorker: true,
+        maxSizeMB: 0.3, maxWidthOrHeight: 1200, useWebWorker: false,
       })
       const format = logoFormat(file)
       if (!format) throw new Error(unsupportedLogoMessage(file))

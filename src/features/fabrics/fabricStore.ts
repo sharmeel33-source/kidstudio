@@ -53,7 +53,7 @@ export async function saveFabric(request: SaveRequest): Promise<void> {
     let labelPath = request.removeLabel ? null : existing?.label_path ?? null
     if (label) {
       const small = await imageCompression(label, {
-        maxSizeMB: 0.5, maxWidthOrHeight: 2000, fileType: 'image/jpeg', useWebWorker: true,
+        maxSizeMB: 0.5, maxWidthOrHeight: 2000, fileType: 'image/jpeg', useWebWorker: false,
       })
       labelPath = await upload(`${userId}/labels/${stamp}-${base}.jpg`, small)
     }

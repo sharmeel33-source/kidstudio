@@ -96,10 +96,8 @@ export function useLabelReader(photoKey: string, openPhoto: () => Promise<HTMLCa
             <DialogHeader className="mb-0">
               <DialogTitle>Send this label to an AI service?</DialogTitle>
               <DialogDescription>
-                Everything inside your crop is sent to Google’s AI (Gemini), or to Cloudflare’s AI if Google’s is
-                busy. That can include your supplier’s name, reference numbers, prices or phone numbers. On the
-                free service Google may use it to improve its products, and people there may see it. Cloudflare
-                says it does not use it to train AI.
+                Everything inside your crop is sent to Cloudflare’s AI, which says it does not use it to train AI.
+                It can include your supplier’s name, reference numbers, prices or phone numbers.
               </DialogDescription>
             </DialogHeader>
             <Button type="button" onClick={() => { giveLabelConsent(); send(cropping) }}>OK, read the label</Button>

@@ -14,6 +14,9 @@ import AboutPage from '@/features/about/AboutPage'
 import SettingsPage from '@/features/settings/SettingsPage'
 import SizeChartsPage from '@/features/sizing/SizeChartsPage'
 import SizeChartPage from '@/features/sizing/SizeChartPage'
+import AccountProvider from '@/features/account/AccountProvider'
+import ApprovalGate from '@/features/account/ApprovalGate'
+import AdminPage from '@/features/account/AdminPage'
 
 export const router = createBrowserRouter([
   { path: '/welcome', element: <WelcomePage /> },
@@ -21,7 +24,11 @@ export const router = createBrowserRouter([
   {
     element: (
       <ProtectedRoute>
-        <AppShell />
+        <AccountProvider>
+          <ApprovalGate>
+            <AppShell />
+          </ApprovalGate>
+        </AccountProvider>
       </ProtectedRoute>
     ),
     children: [
@@ -41,6 +48,7 @@ export const router = createBrowserRouter([
       { path: '/marketing', element: <MarketingPage /> },
       { path: '/about',     element: <AboutPage /> },
       { path: '/settings',  element: <SettingsPage /> },
+      { path: '/admin',     element: <AdminPage /> },
     ],
   },
   { path: '*', element: <Navigate to="/" replace /> },

@@ -178,7 +178,7 @@ export default function DescriptionTab({ shirt, trims, fabric, placements, descr
       <p className="text-xs text-text-muted">
         Written only from this design’s details: no sizes, prices or fabric claims that are not in your
         fabric details. Check it before posting. English only for now. The design’s details and, once per
-        fabric, a small fabric picture are sent to Google’s or Cloudflare’s AI.
+        fabric, a small fabric picture are sent to Cloudflare’s or Google’s AI (pictures only to Cloudflare’s).
       </p>
 
       <AiConsentDialog open={asking} onOpenChange={setAsking} onChoose={write} />

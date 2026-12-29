@@ -1,8 +1,10 @@
-import { Navigate } from 'react-router-dom'
+import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from './AuthProvider'
+import { rememberPage } from './afterLogin'
 
 export default function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth()
+  const { pathname } = useLocation()
 
   if (loading) {
     return (
@@ -23,7 +25,10 @@ export default function ProtectedRoute({ children }: { children: React.ReactNode
     )
   }
 
-  if (!user) return <Navigate to="/login" replace />
+  if (!user) {
+    rememberPage(pathname) // the link in the admin's email leads back to /admin after signing in
+    return <Navigate to="/login" replace />
+  }
 
   return <>{children}</>
 }

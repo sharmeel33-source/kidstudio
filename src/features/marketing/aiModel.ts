@@ -33,6 +33,8 @@ export const MODEL_MESSAGES: Record<string, string> = {
   flagged: 'The AI\'s safety check blocked that picture (it sometimes does this by mistake). Try again, or pick a different age.',
   busy: 'The AI is busy right now. Try again in a minute.',
   signed_out: 'Please sign in again to use the AI.',
+  person: 'That picture may show a person, so no AI picture was made. Use the design picture of the shirt only.',
+  check_failed: 'The picture could not be checked for people, so no AI picture was made. Try again in a minute.',
   failed: 'The AI could not make the picture. Try again, or use your own photo.',
 }
 

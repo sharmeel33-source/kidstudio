@@ -17,10 +17,10 @@ export default function AiConsentDialog({ open, onOpenChange, onChoose }: Props)
         <DialogHeader>
           <DialogTitle>Send pictures to an AI service?</DialogTitle>
           <DialogDescription>
-            To make suggestions, your fabric and logo pictures and some details about them are sent to Google’s
-            AI (Gemini), or to Cloudflare’s AI if Google’s is busy. On the free service Google may use them to
-            improve its products, and people there may see them. Cloudflare says it does not use them to train
-            AI. AI suggestions can be wrong.
+            To make suggestions, your fabric and logo pictures are sent to Cloudflare’s AI, which says it does
+            not use them to train AI. Some details about them, in words, may go to Google’s AI (Gemini); on the
+            free service Google may use those to improve its products, and people there may see them.
+            AI suggestions can be wrong.
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-2">

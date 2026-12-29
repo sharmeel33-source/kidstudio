@@ -237,7 +237,7 @@ export default function FabricAdvisor({ fabric, fabrics, styleActions, onOpenFab
 
       <p className="text-xs text-text-muted">
         Suggestions only, and they can be wrong. Pictures and some details of this fabric, and of up to
-        {' '}{SHORTLIST} others from your library, are sent to Google’s or Cloudflare’s AI.
+        {' '}{SHORTLIST} others from your library, are sent to Cloudflare’s AI.
       </p>
 
       <AiConsentDialog open={asking} onOpenChange={setAsking} onChoose={suggest} />

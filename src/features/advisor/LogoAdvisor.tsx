@@ -233,7 +233,7 @@ export default function LogoAdvisor({
       ))}
 
       <p className="text-xs text-text-muted">
-        AI suggestions can be wrong. Your logo and fabric pictures are sent to Google’s or Cloudflare’s AI to
+        AI suggestions can be wrong. Your logo and fabric pictures are sent to Cloudflare’s AI to
         make them.
         Thread and ink colours are screen colours, not codes.
       </p>

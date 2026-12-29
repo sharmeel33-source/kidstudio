@@ -19,6 +19,7 @@ export const AI_MESSAGES: Record<string, string> = {
   resting: AI_RESTING,
   busy: 'The AI is busy right now. These suggestions come from the built-in checks. Try again in a minute.',
   signed_out: 'Please sign in again to use the AI.',
+  not_approved: 'This account does not have access to the AI.',
   failed: 'The AI could not answer. These suggestions come from the built-in checks.',
 }
 
@@ -39,7 +40,7 @@ export async function askAdvisor<T>(
     const { data, error } = await supabase.functions.invoke('ai-advisor', { body: { kind, facts, images, ...(options.fresh && { fresh: true }) } })
     if (error) {
       const status = (error as { context?: { status?: number } }).context?.status
-      return fail(status === 404 ? 'not_set_up' : status === 401 ? 'signed_out' : 'failed')
+      return fail(status === 404 ? 'not_set_up' : status === 401 ? 'signed_out' : status === 403 ? 'not_approved' : 'failed')
     }
     const reply = replySchema.parse(data)
     if (!reply.ok) {
