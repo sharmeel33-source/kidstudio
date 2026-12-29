@@ -4,16 +4,18 @@
  *
  *   node scripts/backup-supabase.mjs [folder-outside-the-repo]
  *
- * It asks for the project address and the secret (service_role) key. The key is typed
+ * It asks for the project address and the secret key (sb_secret_...). The key is pasted
  * hidden, kept only in memory and never printed or written. Every request that could
  * change anything is blocked in this script (see readOnly below).
+ *
+ * How the key is sent: supabase-js puts it in the `apikey` header, with an identical
+ * copy in `Authorization: Bearer`, which Supabase accepts only when the two match.
  */
 import { createClient } from '@supabase/supabase-js'
 import { createHash } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import path from 'node:path'
-import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 
 const BUCKETS = ['fabrics', 'logos']
@@ -79,10 +81,12 @@ export async function backup({ url, key, folder, fetcher = fetch, log = console.
   if (insideRepo(folder)) throw new Error('Choose a folder OUTSIDE the repository, so client data can never be committed.')
   const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: readOnly(fetcher) } })
   const manifest = { made_at: new Date().toISOString(), tables: {}, accounts: 0, files: {} }
+  // the first table is read before anything is made on disk, so a refused key leaves no folder behind
+  const first = await tableRows(db, TABLES[0])
   await mkdir(path.join(folder, 'tables'), { recursive: true })
 
   for (const table of TABLES) {
-    const rows = await tableRows(db, table)
+    const rows = table === TABLES[0] ? first : await tableRows(db, table)
     if (rows === null) { log(`table ${table}: not there yet, skipped`); continue }
     await writeFile(path.join(folder, 'tables', `${table}.json`), JSON.stringify(rows, null, 2))
     manifest.tables[table] = rows.length
@@ -124,27 +128,105 @@ export async function backup({ url, key, folder, fetcher = fetch, log = console.
   return manifest
 }
 
-function ask(question, hidden = false) {
-  const terminal = createInterface({ input: process.stdin, output: process.stdout, terminal: true })
+/** Removes what a paste can carry along: paste markers, control codes, line breaks, spaces and quotes. */
+export function cleanPaste(text) {
+  return text
+    .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '') // terminal codes, such as the ones around a paste
+    .replace(/[\x00-\x20\x7f-\xa0\u200b-\u200f\u2028\u2029\ufeff"'`\u2018\u2019\u201c\u201d]/g, '')
+}
+
+/** What is wrong with a pasted key, or null. Never includes any part of the key. */
+export function keyProblem(key) {
+  if (!key) return 'Key received: no, it was empty. Copy the key again, then right-click in this window to paste.'
+  const wrong = why => `Key received: yes, ${key.length} characters, but ${why}`
+  if (key.startsWith('sb_publishable_')) return wrong('it is the PUBLISHABLE key. Copy the SECRET key (sb_secret_).')
+  if (key.startsWith('eyJ')) return wrong('it is an old-style JWT key. Copy the SECRET key (sb_secret_).')
+  if (/^https?:/i.test(key)) return wrong('it is a web address. Your clipboard still held the address.')
+  if (!key.startsWith('sb_secret_')) return wrong('it does not start with sb_secret_.')
+  if (!/^[A-Za-z0-9_-]+$/.test(key)) return wrong('it has characters a key never has, such as dots from a hidden key. Use the copy button.')
+  if (key.length < 30) return wrong('that is too short. Use the copy button, not a selection.')
+  return null
+}
+
+/**
+ * Shows the question on its own finished line, so nothing can redraw over it, then reads
+ * what is typed or pasted. Input ends at Enter followed by a short quiet, so a paste with
+ * line breaks in it stays in one piece and nothing is left over for the next question.
+ */
+function readInput(question, hidden) {
+  const { stdin, stdout } = process
+  stdout.write(`\n${question}\n> `)
   return new Promise(resolve => {
-    terminal.question(question, answer => {
-      terminal.close()
-      if (hidden) process.stdout.write('\n')
-      resolve(answer.trim())
-    })
-    if (hidden) terminal._writeToOutput = () => {} // show nothing while the key is typed or pasted
+    let text = ''
+    let done
+    const finish = () => {
+      stdin.off('data', onData)
+      stdin.setRawMode(false)
+      stdin.pause()
+      stdout.write('\n')
+      resolve(text)
+    }
+    const onData = chunk => {
+      clearTimeout(done)
+      if (chunk.includes('\x03')) { stdin.setRawMode(false); stdout.write('\nStopped.\n'); process.exit(1) }
+      for (const c of chunk) {
+        if (c === '\b' || c === '\x7f') {
+          if (text && !hidden) stdout.write('\b \b')
+          text = text.slice(0, -1)
+          continue
+        }
+        text += c
+        if (!hidden && c >= ' ') stdout.write(c)
+      }
+      if (/[\r\n]/.test(chunk)) done = setTimeout(finish, 300)
+    }
+    stdin.setEncoding('utf8')
+    stdin.setRawMode(true)
+    stdin.on('data', onData)
+    stdin.resume()
   })
+}
+
+async function askAddress() {
+  for (;;) {
+    const url = cleanPaste(await readInput('Paste the project URL (https://….supabase.co), then press Enter.', false)).replace(/\/+$/, '')
+    if (/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url)) return url
+    console.log('That is not a project URL. It looks like https://abcd.supabase.co')
+  }
+}
+
+async function askKey() {
+  for (;;) {
+    const key = cleanPaste(await readInput(
+      'Paste the secret key, then press Enter. (Right-click pastes. Nothing will show: that is on purpose.)\n'
+      + 'Find it in Supabase > Project Settings > API Keys. Press Ctrl+C to stop.', true))
+    const problem = keyProblem(key)
+    if (!problem) {
+      console.log(`Key received: yes, starts with sb_secret_, ${key.length} characters`)
+      return key
+    }
+    console.log(problem)
+  }
 }
 
 async function main() {
   const stamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')
   const folder = path.resolve(process.argv[2] ?? path.join(homedir(), 'Documents', 'kidstudio-backups', stamp))
-  if (!process.stdin.isTTY) throw new Error('Run this in a normal terminal (PowerShell), so the key can be typed hidden.')
-  const url = await ask('Project URL (https://….supabase.co): ')
-  const key = await ask('Secret key (hidden; Supabase > Project Settings > API keys): ', true)
-  if (!/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(url) || !key) throw new Error('That does not look like a project URL and key.')
-  console.log(`Saving to ${folder}`)
-  await backup({ url: url.replace(/\/$/, ''), key, folder })
+  if (!process.stdin.isTTY) throw new Error('Run this in a normal PowerShell window, so the key can be pasted hidden.')
+  if (insideRepo(folder)) throw new Error('Choose a folder OUTSIDE the repository, so client data can never be committed.')
+  const url = await askAddress()
+  for (;;) {
+    const key = await askKey()
+    console.log(`Saving to ${folder}`)
+    try {
+      await backup({ url, key, folder })
+      break
+    } catch (error) {
+      const message = error.message.replaceAll(key, '[key]')
+      if (!/invalid api key/i.test(message)) throw new Error(message)
+      console.log(`Supabase refused this key for ${url}. Check it is a secret key of THIS project and has not been deleted.`)
+    }
+  }
   console.log('Backup finished. It holds client data and email addresses: keep this folder private.')
 }
 

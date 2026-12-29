@@ -1,11 +1,11 @@
 // @vitest-environment node
 /** The backup script against a stand-in for Supabase's web API. */
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error plain JavaScript script
-import { backup, insideRepo, readOnly } from '../scripts/backup-supabase.mjs'
+import { backup, cleanPaste, insideRepo, keyProblem, readOnly } from '../scripts/backup-supabase.mjs'
 
 const rows = Array.from({ length: 1500 }, (_, i) => ({ id: i }))
 const methods: string[] = []
@@ -52,6 +52,26 @@ describe('backup script', () => {
       expect(() => guarded('https://x.supabase.co/rest/v1/designs', { method })).toThrow(/Blocked/)
     }
     expect(() => guarded('https://x.supabase.co/storage/v1/object/fabrics', { method: 'DELETE' })).toThrow(/Blocked/)
+  })
+
+  it('leaves no folder behind when the key is refused', async () => {
+    const folder = path.join(tmpdir(), `kidstudio-refused-${process.pid}`)
+    const refuse = async () => Response.json({ message: 'Invalid API key' }, { status: 401 })
+    await expect(backup({ url: 'https://x.supabase.co', key: 'sb_secret_x', folder, fetcher: refuse, log: () => {} })).rejects.toThrow(/Invalid API key/)
+    expect(existsSync(folder)).toBe(false)
+  })
+
+  it('cleans what a paste carries along', () => {
+    const key = `sb_secret_${'a'.repeat(31)}`
+    expect(cleanPaste(`\x1b[200~ "${key.slice(0, 20)}\r\n${key.slice(20)}" \x16\r\n\x1b[201~`)).toBe(key)
+    expect(keyProblem(key)).toBeNull()
+  })
+
+  it.each(['', 'sb_publishable_abcdefghijklmnopqrstuvwxyz', 'eyJhbGciOiJIUzI1NiJ9.e30.abc', 'https://abcd.supabase.co',
+    'sb_secret_abc••••••••••••••••••••••••', 'sb_secret_abc', 'hunter2hunter2'])('rejects "%s" without repeating it', key => {
+    const problem = keyProblem(key)
+    expect(problem).toBeTruthy()
+    if (key) expect(problem).not.toContain(key.slice(-8))
   })
 
   it('refuses to save inside the repository', () => {
